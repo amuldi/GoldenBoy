@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
+  <img src="https://img.shields.io/badge/coverage-92%25-2ea44f?style=flat-square" alt="Coverage 92%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -695,7 +695,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 截至 2026-09-14,Golden Boy v1.1.0 已通过以下验证:
 
-- **v1.2.0(2026-12-05):686 个 Python 测试通过,93% 行覆盖率**(安装 `anthropic`/`openai` extras;不安装时 658 通过、4 跳过、90%)
+- **v1.2.1(2026-12-05):725 个 Python 测试通过,92% 行覆盖率**(安装 `anthropic`/`openai` extras;不安装时 697 通过、4 跳过、90%)
 - **186 个 Python 测试**,95% 行覆盖率(`pytest --cov`)——相比 v1.0.0 的 88 个测试/93% 有所提升
 - **14 个 TypeScript 测试**(`sdk/typescript` 中的 `npm test`),包含针对实际已安装 CLI 的真实(非模拟)集成测试
 - Ruff 和 mypy 均干净通过(mypy 在 1.19.1 和 2.3.1 两个版本下都验证过)

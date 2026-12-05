@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file, using the
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-05
+
+### Fixed
+- Command analysis missed destructive commands behind shell keywords, braces, `timeout` and command
+  substitution; it wrongly denied filtered `find . ... -delete`, wrongly flagged downloads piped to a script
+  or module as data, and tried to parse here-document text as commands.
+- The router ignored context windows and output limits, and the router and recorded spend ignored the
+  long-context price tier, understating cost for large inputs.
+- Wrong-typed values in config and state files raised tracebacks; they now produce a named error, or the log
+  line is counted as corrupted.
+- Korean "프리뷰" (preview) was classified as code review.
+- TypeScript SDK: a task beginning with `-` was read as a command-line option.
+
+### Changed
+- Adapters whose `generate()` lacks `model` work again when their `model` attribute is a registered model;
+  routing for that provider is limited to it. (1.2.0 rejected them.)
+- The estimate's scope term is configurable as `scope_tokens_at_full_complexity` (default 40000).
+
 ## [1.2.0] - 2026-12-05
 
 ### Fixed

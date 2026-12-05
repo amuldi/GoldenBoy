@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.validation import require_types
 
 HISTORY_SCHEMA_VERSION = 1
 
@@ -118,6 +119,15 @@ class TaskEvent:
         missing = [k for k in required if k not in data]
         if missing:
             raise ValueError(f"missing field(s): {', '.join(missing)}")
+        require_types(
+            data,
+            numbers=(
+                "task_type_confidence", "prompt_length", "estimated_cost_percentage",
+                "estimated_cost_confidence", "remaining_usage_start",
+            ),
+            optional_numbers=("remaining_usage_end", "duration_seconds"),
+            strings=("timestamp", "task_type", "decision_mode", "outcome"),
+        )
         return cls(
             schema_version=data["schema_version"],
             timestamp=data["timestamp"],

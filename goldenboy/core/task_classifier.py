@@ -138,6 +138,9 @@ _KOREAN_KEYWORDS: Dict[TaskType, List[Tuple[str, int]]] = {
     ],
 }
 
+# Substring matching needs these: "프리뷰" (preview) contains "리뷰" (review).
+_KOREAN_EXCLUSIONS = {"리뷰": "(?<!프)"}
+
 # Compiled once at import time: (task type, compiled pattern, weight). The
 # trailing `s?` before the boundary is a deliberately simple plural
 # tolerance (test/tests, bug/bugs, crash/crashes-via-"crash"+s stays
@@ -149,7 +152,7 @@ _COMPILED: List[Tuple[TaskType, "re.Pattern[str]", int]] = [
     for task_type, phrases in _KEYWORDS.items()
     for phrase, weight in phrases
 ] + [
-    (task_type, re.compile(re.escape(phrase)), weight)
+    (task_type, re.compile(_KOREAN_EXCLUSIONS.get(phrase, "") + re.escape(phrase)), weight)
     for task_type, phrases in _KOREAN_KEYWORDS.items()
     for phrase, weight in phrases
 ]

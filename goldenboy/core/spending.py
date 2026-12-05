@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.validation import require_types
 
 SPENDING_SCHEMA_VERSION = 1
 
@@ -92,6 +93,10 @@ class SpendEntry:
         missing = [k for k in required if k not in data]
         if missing:
             raise ValueError(f"missing field(s): {', '.join(missing)}")
+        require_types(
+            data, numbers=("estimated_tokens",), optional_numbers=("actual_tokens",),
+            strings=("timestamp", "label"),
+        )
         return cls(
             schema_version=data["schema_version"],
             timestamp=data["timestamp"],

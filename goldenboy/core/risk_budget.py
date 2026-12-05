@@ -47,6 +47,7 @@ from typing import Dict, Optional
 from goldenboy.core.errors import GoldenBoyError
 from goldenboy.core.filelock import atomic_write_json, file_lock
 from goldenboy.core.governance import PolicyVerdict
+from goldenboy.core.validation import is_number, require_types
 
 RISK_BUDGET_SCHEMA_VERSION = 1
 
@@ -119,6 +120,16 @@ class RiskBudgetConfig:
     deny_threshold: float = 10.0
 
     def __post_init__(self) -> None:
+        for name in (
+            "initial_budget", "unknown_operation_weight", "repeat_failure_penalty",
+            "approval_threshold", "deny_threshold",
+        ):
+            if not is_number(getattr(self, name)):
+                raise RiskBudgetError(f"{name} must be a finite number.")
+        if not isinstance(self.operation_weights, dict) or not all(
+            is_number(w) for w in self.operation_weights.values()
+        ):
+            raise RiskBudgetError("operation_weights must be an object of numbers.")
         if self.initial_budget <= 0:
             raise RiskBudgetError("initial_budget must be > 0.")
         if self.deny_threshold < 0:
@@ -202,6 +213,7 @@ class RiskBudgetState:
 
     @classmethod
     def from_dict(cls, data: Dict[str, object]) -> "RiskBudgetState":
+        require_types(data, numbers=("remaining", "total_deducted", "operations_recorded"))
         return cls(
             schema_version=data["schema_version"],  # type: ignore[arg-type]
             remaining=data["remaining"],  # type: ignore[arg-type]
@@ -267,7 +279,7 @@ class RiskBudgetEngine:
             raise RiskBudgetError(f"Could not read risk-budget state at '{self.state_file}': {e}") from e
         try:
             return RiskBudgetState.from_dict(data)
-        except (KeyError, TypeError) as e:
+        except (KeyError, TypeError, ValueError) as e:
             raise RiskBudgetError(
                 f"Risk-budget state file at '{self.state_file}' is malformed ({e})."
             ) from e

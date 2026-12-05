@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
+  <img src="https://img.shields.io/badge/coverage-92%25-2ea44f?style=flat-square" alt="Coverage 92%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -720,7 +720,7 @@ stack trace.
 
 Golden Boy v1.1.0 está validado, a fecha de 2026-09-14, contra:
 
-- **v1.2.0 (2026-12-05): 686 pruebas en Python superadas, 93% de cobertura de línea** (con los extras `anthropic`/`openai`; sin ellos, 658 superadas, 4 omitidas, 90%)
+- **v1.2.1 (2026-12-05): 725 pruebas en Python superadas, 92% de cobertura de línea** (con los extras `anthropic`/`openai`; sin ellos, 697 superadas, 4 omitidas, 90%)
 - **186 pruebas en Python**, 95% de cobertura de línea (`pytest --cov`) — frente a 88 pruebas / 93% en v1.0.0
 - **14 pruebas en TypeScript** (`npm test` en `sdk/typescript`), incluyendo pruebas de integración reales (no simuladas) contra la CLI realmente instalada
 - Ruff y mypy limpios (mypy verificado tanto bajo 1.19.1 como 2.3.1)

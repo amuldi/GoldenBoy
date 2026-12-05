@@ -37,6 +37,15 @@ _PROTECTED_BRANCHES = {"main", "master"}
 _GIT_GLOBAL_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 _SEPARATORS = re.compile(r"^[;&|()]+$")
 _MAX_NESTING = 3
+# Shell syntax that can precede a command within one segment.
+_SHELL_KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"}
+_TIMEOUT_VALUE_FLAGS = {"-s", "-k", "--signal", "--kill-after"}
+_FIND_FILTERS = {
+    "-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-newer", "-mtime", "-mmin",
+    "-size", "-empty",
+}
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+_FEEDS_SHELL = re.compile(r"(?:^|[|;&]\s*)(?:sudo\s+)?(?:\S*/)?(?:ba|z|da|k)?sh\b")
 
 
 @dataclass(frozen=True)
@@ -52,6 +61,79 @@ def _tokenize(command: str) -> List[str]:
     lexer.whitespace_split = True
     lexer.commenters = ""
     return list(lexer)
+
+
+def _quote_state(text: str) -> str:
+    """The quote character still open at the end of `text`, or ""."""
+    quote, index = "", 0
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and quote != "'":
+            index += 1
+        elif quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        index += 1
+    return quote
+
+
+def _strip_heredocs(command: str) -> Tuple[str, List[str]]:
+    """Removes here-document bodies, which are data rather than commands.
+    Bodies fed to a shell are returned separately so they still get checked."""
+    lines = command.split("\n")
+    kept: List[str] = []
+    shell_bodies: List[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        kept.append(line)
+        index += 1
+        for match in _HEREDOC.finditer(line):
+            if _quote_state(line[: match.start()]):
+                continue
+            end = next(
+                (i for i in range(index, len(lines)) if lines[i].strip() == match.group(2)), None
+            )
+            if end is None:
+                continue
+            if _FEEDS_SHELL.search(line):
+                shell_bodies.append("\n".join(lines[index:end]))
+            index = end + 1
+    return "\n".join(kept), shell_bodies
+
+
+def _substitutions(command: str) -> List[str]:
+    """The contents of `...` and $(...) outside single quotes, which the
+    shell executes even inside double quotes."""
+    found: List[str] = []
+    quote, index = "", 0
+    while index < len(command):
+        char = command[index]
+        if char == "\\" and quote != "'":
+            index += 2
+            continue
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "'" and not quote:
+            quote = "'"
+        elif char == '"':
+            quote = "" if quote else '"'
+        elif char == "`":
+            end = command.find("`", index + 1)
+            if end > 0:
+                found.append(command[index + 1 : end])
+                index = end
+        elif command.startswith("$(", index):
+            depth, end = 1, index + 2
+            while end < len(command) and depth:
+                depth += {"(": 1, ")": -1}.get(command[end], 0)
+                end += 1
+            if not depth:
+                found.append(command[index + 2 : end - 1])
+                index = end - 1
+        index += 1
+    return found
 
 
 def _segments(tokens: List[str]) -> List[Tuple[str, List[str]]]:
@@ -75,8 +157,13 @@ def _strip_wrappers(tokens: List[str]) -> List[str]:
     index, wrapped = 0, False
     while index < len(tokens):
         token = tokens[index]
-        if re.match(r"^[A-Za-z_]\w*=", token):
+        if re.match(r"^[A-Za-z_]\w*=", token) or token in _SHELL_KEYWORDS:
             index += 1
+        elif os.path.basename(token) == "timeout":
+            index += 1
+            while index < len(tokens) and tokens[index].startswith("-"):
+                index += 2 if tokens[index] in _TIMEOUT_VALUE_FLAGS else 1
+            index += 1  # the duration
         elif os.path.basename(token) in _WRAPPERS:
             wrapped = True
             index += 1
@@ -94,7 +181,8 @@ def _short_flags(args: List[str]) -> str:
 def _is_catastrophic_target(target: str) -> bool:
     stripped = target[:-2] if target.endswith("/*") else target
     stripped = stripped.rstrip("/") or "/"
-    if target == "*" or stripped in _HOME_TARGETS or stripped in {".", ".."}:
+    home = os.path.expanduser("~").rstrip("/")
+    if target == "*" or stripped in _HOME_TARGETS or stripped in {".", "..", home}:
         return True
     if stripped.startswith("/"):
         return posixpath.normpath("/" + stripped.lstrip("/")) in _SYSTEM_DIRS
@@ -142,6 +230,36 @@ def _check_git(args: List[str]) -> Optional[CommandFinding]:
     return None
 
 
+def _check_find(args: List[str]) -> Optional[CommandFinding]:
+    if "-delete" not in args:
+        return None
+    roots: List[str] = []
+    for arg in args:
+        if arg.startswith("-") or arg in {"(", "!"}:
+            break
+        roots.append(arg)
+    filtered = any(a in _FIND_FILTERS for a in args)
+    for root in roots or ["."]:
+        # Cleaning matching files below the working directory is routine.
+        if _is_catastrophic_target(root) and not (filtered and (root.rstrip("/") or "/") == "."):
+            return CommandFinding(True, f"find -delete under {root!r}")
+    return None
+
+
+def _runs_stdin(program: str, args: List[str]) -> bool:
+    """Whether the interpreter would execute what is piped into it, as opposed
+    to passing it as data to a script, module or inline program."""
+    if program in _SHELLS and "-s" in args:
+        return True
+    inline = {"-c"} if program in _SHELLS else {"-c", "-m", "-e"}
+    for arg in args:
+        if arg == "-":
+            return True
+        if arg in inline or not arg.startswith("-"):
+            return False
+    return True
+
+
 def _file_arguments(program: str, args: List[str]) -> List[str]:
     files: List[str] = []
     if program in _FILE_READERS:
@@ -158,12 +276,20 @@ def analyze_command(
 ) -> Optional[CommandFinding]:
     """The most severe finding for `command`, or None. A deny finding wins
     over an approval finding."""
+    command, nested = _strip_heredocs(command)
+    nested += _substitutions(command)
+    findings: List[CommandFinding] = []
+    if _depth < _MAX_NESTING:
+        for inner in nested:
+            inner_finding = analyze_command(inner, is_protected_path, _depth + 1)
+            if inner_finding:
+                findings.append(inner_finding)
     try:
         tokens = _tokenize(command)
     except ValueError:
-        return CommandFinding(False, "command could not be parsed (unbalanced quoting)")
+        findings.append(CommandFinding(False, "command could not be parsed (unbalanced quoting)"))
+        tokens = []
 
-    findings: List[CommandFinding] = []
     pipeline_downloads = False
     for separator, segment in _segments(tokens):
         stripped = _strip_wrappers(segment)
@@ -173,7 +299,7 @@ def analyze_command(
             continue
         program, args = os.path.basename(stripped[0]), stripped[1:]
 
-        if pipeline_downloads and program in _PIPE_INTERPRETERS:
+        if pipeline_downloads and program in _PIPE_INTERPRETERS and _runs_stdin(program, args):
             findings.append(CommandFinding(False, "downloaded content piped into an interpreter"))
         pipeline_downloads = pipeline_downloads or program in _DOWNLOADERS
 
@@ -182,8 +308,8 @@ def analyze_command(
             found = _check_rm(args)
         elif program == "git":
             found = _check_git(args)
-        elif program == "find" and "-delete" in args and args and _is_catastrophic_target(args[0]):
-            found = CommandFinding(True, f"find -delete under {args[0]!r}")
+        elif program == "find":
+            found = _check_find(args)
         elif _depth < _MAX_NESTING and program in _SHELLS:
             for i, arg in enumerate(args[:-1]):
                 if arg.startswith("-") and arg.endswith("c"):

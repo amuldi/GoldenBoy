@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
+  <img src="https://img.shields.io/badge/coverage-92%25-2ea44f?style=flat-square" alt="Coverage 92%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -717,7 +717,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 Golden Boy v1.1.0は、2026-09-14時点で以下により検証されています:
 
-- **v1.2.0(2026-12-05):Pythonテスト686件成功、行カバレッジ93%**(`anthropic`/`openai` extras導入時。未導入では658件成功・4件スキップ・90%)
+- **v1.2.1(2026-12-05):Pythonテスト725件成功、行カバレッジ92%**(`anthropic`/`openai` extras導入時。未導入では697件成功・4件スキップ・90%)
 - **Pythonテスト186件**、行カバレッジ95%(`pytest --cov`)——v1.0.0時点の88件/93%から増加
 - **TypeScriptテスト14件**(`sdk/typescript`での`npm test`)、実際にインストールされたCLIに対する本物の(モックなしの)統合テストを含む
 - Ruffとmypyともにクリーン(mypyは1.19.1と2.3.1の両方で確認済み)

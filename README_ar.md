@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
+  <img src="https://img.shields.io/badge/coverage-92%25-2ea44f?style=flat-square" alt="Coverage 92%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -706,7 +706,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 تم التحقق من Golden Boy v1.1.0، اعتبارًا من 2026-09-14، مقابل:
 
-- **v1.2.0 (2026-12-05): نجاح 686 اختبار Python، تغطية أسطر 93%** (مع الإضافتين `anthropic`/`openai`؛ وبدونهما 658 ناجحًا و4 متخطاة و90%)
+- **v1.2.1 (2026-12-05): نجاح 725 اختبار Python، تغطية أسطر 92%** (مع الإضافتين `anthropic`/`openai`؛ وبدونهما 697 ناجحًا و4 متخطاة و90%)
 - **186 اختبار Python**، تغطية أسطر 95% (`pytest --cov`) — ارتفاعًا من 88 اختبارًا / 93% في v1.0.0
 - **14 اختبار TypeScript** (`npm test` في `sdk/typescript`)، بما في ذلك اختبارات تكامل حقيقية (غير وهمية) مقابل CLI المثبّت فعليًا
 - Ruff وmypy نظيفان (تم التحقق من mypy تحت كل من 1.19.1 و2.3.1)

@@ -34,6 +34,7 @@ from typing import Dict, List, Optional, Tuple
 from goldenboy.core.errors import GoldenBoyError
 from goldenboy.core.filelock import atomic_write_json, file_lock
 from goldenboy.core.redaction import redact_secrets
+from goldenboy.core.validation import require_types
 
 FAILURE_MEMORY_SCHEMA_VERSION = 1
 
@@ -173,6 +174,7 @@ class FailureRecord:
 
     @classmethod
     def from_dict(cls, data: Dict[str, object]) -> "FailureRecord":
+        require_types(data, numbers=("attempt_count",), strings=("cause_summary", "last_seen"))
         return cls(
             schema_version=data["schema_version"],  # type: ignore[arg-type]
             signature=data["signature"],  # type: ignore[arg-type]
@@ -213,12 +215,16 @@ class FailureMemoryStore:
         except OSError as e:
             raise FailureMemoryError(f"Could not read failure-memory file at '{self.state_file}': {e}") from e
 
-        records = data.get("records", {}) if isinstance(data, dict) else {}
+        records = data.get("records", {}) if isinstance(data, dict) else None
+        if not isinstance(records, dict):
+            raise FailureMemoryError(
+                f"Failure-memory file at '{self.state_file}' is malformed. Remove it to start fresh."
+            )
         result: Dict[str, FailureRecord] = {}
         for sig, raw in records.items():
             try:
                 result[sig] = FailureRecord.from_dict(raw)
-            except (KeyError, TypeError):
+            except (KeyError, TypeError, ValueError):
                 continue
         return result
 

@@ -20,6 +20,7 @@ compose existing pieces explicitly, log every decision, never silently
 retry past what the caller allowed.
 """
 import inspect
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field, replace
@@ -101,9 +102,10 @@ def _estimate_cost_usd(plan: RoutingPlan, result: GenerationResult, registry: Mo
     spec = registry.get(result.provider, result.model)
     if spec is None:
         return 0.0
-    return (result.input_tokens / 1000.0) * spec.input_cost_per_1k + (
-        result.output_tokens / 1000.0
-    ) * spec.output_cost_per_1k
+    return spec.estimate_cost(result.input_tokens, result.output_tokens)
+
+
+logger = logging.getLogger("goldenboy.facade")
 
 
 def _accepts_model(adapter: ProviderAdapter) -> bool:
@@ -150,14 +152,27 @@ class GoldenBoy:
                 "(e.g. {'anthropic': AnthropicAdapter(...)}) -- it does not "
                 "construct any adapter itself."
             )
-        for provider, adapter in adapters.items():
-            if not _accepts_model(adapter):
-                raise GoldenBoyRunError(
-                    f"Adapter for '{provider}' has a generate() without a `model` keyword argument, "
-                    "so the routed model could not be honored. Add `model: Optional[str] = None`."
-                )
         self.adapters = adapters
         full_registry = registry or get_default_registry()
+        # An adapter written before `generate()` took `model` can only call its
+        # own configured model, so routing for its provider is limited to that.
+        self._pinned: Dict[str, str] = {}
+        for provider, adapter in adapters.items():
+            if _accepts_model(adapter):
+                continue
+            own_model = getattr(adapter, "model", None)
+            if not isinstance(own_model, str) or full_registry.get(provider, own_model) is None:
+                raise GoldenBoyRunError(
+                    f"Adapter for '{provider}' has a generate() without a `model` keyword argument, "
+                    "and its `model` attribute is not a registered model, so the routed model could "
+                    "not be honored. Add `model: Optional[str] = None` to generate()."
+                )
+            self._pinned[provider] = own_model
+            logger.warning(
+                "Adapter for '%s' does not accept `model`; only %s will be routed to it. "
+                "Add `model: Optional[str] = None` to generate() to enable routing.",
+                provider, own_model,
+            )
         # Scope the registry to providers we were actually given an adapter
         # for: routing to a provider with no adapter is always a dead end
         # (step 4 below would just fail with "no adapter supplied"), and
@@ -166,7 +181,9 @@ class GoldenBoy:
         # consider a model this GoldenBoy instance has no way to call.
         self.registry = ModelRegistry(
             specs={
-                key: spec for key, spec in full_registry.all().items() if spec.provider in adapters
+                key: spec for key, spec in full_registry.all().items()
+                if spec.provider in adapters
+                and self._pinned.get(spec.provider, spec.model) == spec.model
             }
         )
         self.policy_engine = policy_engine or PolicyEngine()
@@ -337,6 +354,10 @@ class GoldenBoy:
             # Never start a call whose projected worst case (estimated input
             # plus the full output budget) exceeds what is left.
             spec = self.registry.get(plan.provider, plan.model)
+            if spec is not None and plan.output_budget_tokens > spec.max_output_tokens:
+                # An escalation can move to a model with a smaller output limit.
+                plan = replace(plan, output_budget_tokens=spec.max_output_tokens)
+                final_plan = plan
             if spec is not None and spec.estimate_cost(
                 plan.input_budget_tokens, plan.output_budget_tokens
             ) > remaining_budget_usd:
@@ -353,8 +374,11 @@ class GoldenBoy:
             )
             start = time.monotonic()
             try:
+                model_argument: Dict[str, Any] = (
+                    {} if plan.provider in self._pinned else {"model": plan.model}
+                )
                 generation_result = adapter.generate(
-                    prompt, max_output_tokens=plan.output_budget_tokens, model=plan.model
+                    prompt, max_output_tokens=plan.output_budget_tokens, **model_argument
                 )
             except Exception as e:  # noqa: BLE001 - a provider failure is a real, expected outcome here
                 duration = time.monotonic() - start

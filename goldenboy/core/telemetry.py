@@ -39,6 +39,7 @@ from typing import Any, Dict, List, Optional
 
 from goldenboy.core.config import get_default_config
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.validation import require_types
 
 TELEMETRY_SCHEMA_VERSION = 1
 
@@ -216,6 +217,14 @@ class ExecutionTelemetry:
             raise ValueError(f"missing field(s): {', '.join(missing)}")
         known_fields = {f.name for f in fields(cls)}
         unknown_dropped = {k: v for k, v in data.items() if k in known_fields}
+        require_types(
+            data,
+            optional_numbers=(
+                "estimated_cost_percentage", "estimated_cost_confidence", "actual_cost_percentage",
+                "actual_input_tokens", "actual_output_tokens", "actual_total_tokens",
+                "actual_cost_usd", "duration_seconds",
+            ),
+        )
         return cls(**unknown_dropped)
 
 

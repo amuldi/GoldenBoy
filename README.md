@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
+  <img src="https://img.shields.io/badge/coverage-92%25-2ea44f?style=flat-square" alt="Coverage 92%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -82,8 +82,9 @@ An end-to-end review reproduced these problems; each is now covered by a regress
 | Estimates | A typo fix and a system-wide migration both estimated 5% | Scope signals add to the estimate |
 | Enforcement | Only an advisory prompt hook | [`PreToolUse` hook](#claude-code-hooks-optional) that denies or asks |
 
-**Upgrading:** a custom `ProviderAdapter.generate()` must accept a `model: Optional[str] = None` keyword;
-`GoldenBoy(...)` rejects adapters that do not. `goldenboy/cli.py` is now the `goldenboy/cli/` package
+**Upgrading:** a custom `ProviderAdapter.generate()` should accept a `model: Optional[str] = None` keyword.
+Without it (since 1.2.1) the adapter is only routed to the model named by its `model` attribute, and is
+rejected if that model is not registered. `goldenboy/cli.py` is now the `goldenboy/cli/` package
 (the `goldenboy` command and `python -m goldenboy.cli` are unchanged). If your `.goldenboy/policy.json`
 replaces the pattern lists, token-level analysis still applies unless you set `"builtin_command_analysis": false`.
 
@@ -942,6 +943,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/*.j
 | `max_budget_tokens` | `GOLDENBOY_MAX_BUDGET_TOKENS` | `100000` | Token count treated as "100% of budget" for percentage conversion. |
 | `stale_after_seconds` | `GOLDENBOY_STALE_AFTER_SECONDS` | `300.0` | How long a refreshed provider reading stays `ESTIMATED` before aging to `STALE`. |
 | `loop_repeat_threshold` | `GOLDENBOY_LOOP_REPEAT_THRESHOLD` | `3` | Repeats of the same signature before `LoopDetector` recommends stopping. |
+| `scope_tokens_at_full_complexity` | `GOLDENBOY_SCOPE_TOKENS_AT_FULL_COMPLEXITY` | `40000` | Tokens added to an estimate at complexity 1.0. Uncalibrated; `0` disables. |
 
 **`PolicyConfig`** (`.goldenboy/policy.json`, list fields are wholesale-replaced by a file, not merged):
 
@@ -1167,8 +1169,8 @@ npm run typecheck && npm run build && npm test
 
 ## Testing
 
-- **686 Python tests passing, 93% line coverage** (v1.2.0, 2026-12-05, with the `anthropic`/`openai` extras
-  installed, same as the CI coverage job). Without those extras: 658 passed, 4 skipped, 90%.
+- **725 Python tests passing, 92% line coverage** (v1.2.1, 2026-12-05, with the `anthropic`/`openai` extras
+  installed, same as the CI coverage job). Without those extras: 697 passed, 4 skipped, 90%.
 - Classifier accuracy on small hand-labeled sets (`python scripts/eval_classifier.py`): dev 36/36, holdout
   24/24, half English and half Korean (Korean was 0/18 and 0/12 before v1.2.0). The same author wrote both
   sets and the keywords, so treat these as regression checks, **not** real-world accuracy.

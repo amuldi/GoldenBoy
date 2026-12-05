@@ -99,9 +99,11 @@ export class GoldenBoyClient {
   /** Runs `goldenboy analyze <task> --json` and returns the parsed,
    * protocol-validated `GoldenBoyDecision`. */
   async analyze(task: string, options: AnalyzeOptions = {}): Promise<GoldenBoyDecision> {
-    const args = ["analyze", task, "--json"];
+    const args = ["analyze", "--json"];
     if (options.budget !== undefined) args.push("--budget", String(options.budget));
     if (options.progress !== undefined) args.push("--progress", String(options.progress));
+    // After "--", a task that starts with "-" is not read as an option.
+    args.push("--", task);
     const stdout = await this.run(args);
     return parseDecisionJson(stdout);
   }

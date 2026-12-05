@@ -27,6 +27,7 @@ from typing import List, Optional
 from goldenboy.core.budget import Budget
 from goldenboy.core.checkpoint import CheckpointManager
 from goldenboy.core.config import GoldenBoyConfig, get_default_config
+from goldenboy.core.validation import is_number
 
 
 def _utcnow_iso() -> str:
@@ -54,10 +55,15 @@ def _loop_stop_pending(state_dir: str, threshold: int) -> Optional[str]:
     except (json.JSONDecodeError, OSError):
         return None
     entries = data.get("entries", {}) if isinstance(data, dict) else {}
-    stuck = [e for e in entries.values() if isinstance(e, dict) and e.get("count", 0) >= threshold]
+    if not isinstance(entries, dict):
+        return None
+    stuck = [
+        e for e in entries.values()
+        if isinstance(e, dict) and is_number(e.get("count")) and e["count"] >= threshold
+    ]
     if not stuck:
         return None
-    tools = ", ".join(sorted({e.get("tool", "?") for e in stuck}))
+    tools = ", ".join(sorted({str(e.get("tool", "?")) for e in stuck}))
     return f"Loop detection recorded {len(stuck)} signature(s) at/above threshold (tool(s): {tools})."
 
 

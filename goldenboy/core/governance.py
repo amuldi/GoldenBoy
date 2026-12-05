@@ -48,6 +48,7 @@ from typing import Dict, List, Optional
 
 from goldenboy.core.command_analysis import analyze_command
 from goldenboy.core.errors import PolicyError
+from goldenboy.core.validation import is_number, is_string_list
 
 _ENV_PREFIX = "GOLDENBOY_POLICY_"
 
@@ -200,6 +201,22 @@ class PolicyConfig:
     max_single_action_cost_percentage: float = 40.0
 
     def __post_init__(self) -> None:
+        for name in (
+            "denied_tools", "approval_required_tools", "denied_command_patterns",
+            "approval_command_patterns", "protected_path_patterns", "protected_path_exceptions",
+        ):
+            if not is_string_list(getattr(self, name)):
+                raise PolicyError(f"policy config field '{name}' must be a list of strings.")
+        if not isinstance(self.builtin_command_analysis, bool):
+            raise PolicyError("builtin_command_analysis must be true or false.")
+        for name in (
+            "max_calls_per_session_per_tool", "session_budget_limit_percentage",
+            "day_budget_limit_percentage",
+        ):
+            if getattr(self, name) is not None and not is_number(getattr(self, name)):
+                raise PolicyError(f"{name} must be a number or null.")
+        if not is_number(self.max_single_action_cost_percentage):
+            raise PolicyError("max_single_action_cost_percentage must be a number.")
         _validate_patterns("denied_command_patterns", self.denied_command_patterns)
         _validate_patterns("approval_command_patterns", self.approval_command_patterns)
         if self.max_calls_per_session_per_tool is not None and self.max_calls_per_session_per_tool < 1:

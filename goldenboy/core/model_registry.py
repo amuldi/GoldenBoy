@@ -24,6 +24,7 @@ from dataclasses import MISSING, asdict, dataclass, fields
 from typing import Dict, Optional
 
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.validation import is_number
 
 logger = logging.getLogger("goldenboy.model_registry")
 
@@ -207,6 +208,19 @@ _SPEC_FIELD_NAMES = {f.name for f in fields(ModelSpec)}
 _REQUIRED_SPEC_FIELD_NAMES = {f.name for f in fields(ModelSpec) if f.default is MISSING}
 
 
+def _entry_problem(entry: Dict[str, object]) -> Optional[str]:
+    for name in ("context_window", "max_output_tokens", "input_cost_per_1k", "output_cost_per_1k"):
+        value = entry[name]
+        if not is_number(value) or value < 0:  # type: ignore[operator]
+            return f"'{name}' must be a number >= 0"
+    for name in ("long_context_threshold_tokens", "long_input_cost_per_1k", "long_output_cost_per_1k"):
+        if entry.get(name) is not None and not is_number(entry[name]):
+            return f"'{name}' must be a number or null"
+    if entry["quality_class"] not in ("fast", "balanced", "frontier"):
+        return "'quality_class' must be fast, balanced or frontier"
+    return None
+
+
 def _key(provider: str, model: str) -> str:
     return f"{provider}:{model}"
 
@@ -268,6 +282,11 @@ class ModelRegistry:
                     logger.warning(
                         "Ignoring unknown field(s) in model registry entry #%d of '%s': %s",
                         i, config_path, ", ".join(sorted(unknown)),
+                    )
+                problem = _entry_problem(entry)
+                if problem:
+                    raise ModelRegistryError(
+                        f"Model registry entry #{i} in '{config_path}' is invalid: {problem}."
                     )
                 try:
                     spec = ModelSpec(**{k: entry[k] for k in _SPEC_FIELD_NAMES if k in entry})

@@ -178,10 +178,8 @@ class AdaptiveRouterConfig:
         return cls(**kwargs)
 
 
-def _estimate_cost(spec: ModelSpec, input_tokens: int, output_tokens: int) -> float:
-    return (input_tokens / 1000.0) * spec.input_cost_per_1k + (
-        output_tokens / 1000.0
-    ) * spec.output_cost_per_1k
+def _fits_model(spec: ModelSpec, input_tokens: int, output_tokens: int) -> bool:
+    return input_tokens + min(output_tokens, spec.max_output_tokens) <= spec.context_window
 
 
 def _qualifies_capability_and_quality(
@@ -225,10 +223,16 @@ class AdaptiveModelRouter:
             spec
             for spec in self.registry.all().values()
             if _qualifies_capability_and_quality(spec, capability_requirements, min_quality)
+            and _fits_model(spec, estimated_input_tokens, estimated_output_tokens)
         ]
 
         priced: List[Tuple[float, ModelSpec]] = [
-            (_estimate_cost(spec, estimated_input_tokens, estimated_output_tokens), spec)
+            (
+                spec.estimate_cost(
+                    estimated_input_tokens, min(estimated_output_tokens, spec.max_output_tokens)
+                ),
+                spec,
+            )
             for spec in qualifying
         ]
 
@@ -287,7 +291,8 @@ class AdaptiveModelRouter:
                 if qualifying
                 else
                 f"No registered model satisfies the required capabilities "
-                f"({capability_requirements}) and minimum quality '{min_quality}' at all."
+                f"({capability_requirements}) and minimum quality '{min_quality}' with a context "
+                f"window large enough for {estimated_input_tokens} input tokens."
             )
 
         # Fallback chain: every OTHER qualifying model (capability+quality,
@@ -308,7 +313,10 @@ class AdaptiveModelRouter:
             model=selected_spec.model if selected_spec else None,
             reasoning=reasoning,
             input_budget_tokens=estimated_input_tokens,
-            output_budget_tokens=estimated_output_tokens,
+            output_budget_tokens=(
+                min(estimated_output_tokens, selected_spec.max_output_tokens)
+                if selected_spec else estimated_output_tokens
+            ),
             estimated_cost=selected_cost,
             fallback_chain=fallback_chain,
             capability_requirements_used=capability_requirements,

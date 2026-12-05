@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from goldenboy.core.errors import GoldenBoyError
 from goldenboy.core.redaction import redact_secrets
+from goldenboy.core.validation import require_types
 
 AUDIT_SCHEMA_VERSION = 1
 
@@ -144,6 +145,10 @@ class AuditEntry:
         missing = [k for k in required if k not in data]
         if missing:
             raise ValueError(f"missing field(s): {', '.join(missing)}")
+        require_types(
+            data, optional_numbers=("estimated_cost", "actual_cost", "duration_seconds"),
+            strings=("timestamp", "action", "result"),
+        )
         return cls(
             schema_version=data["schema_version"],
             timestamp=data["timestamp"],

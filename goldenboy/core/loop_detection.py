@@ -32,6 +32,7 @@ from typing import Dict, Optional
 from goldenboy.core.config import GoldenBoyConfig, get_default_config
 from goldenboy.core.errors import GoldenBoyError
 from goldenboy.core.filelock import atomic_write_json, file_lock
+from goldenboy.core.validation import require_types
 
 LOOP_STATE_SCHEMA_VERSION = 1
 
@@ -95,15 +96,20 @@ class LoopDetector:
         except OSError as e:
             raise LoopStateError(f"Could not read loop-state file at '{self.state_file}': {e}") from e
 
-        entries = data.get("entries", {}) if isinstance(data, dict) else {}
+        entries = data.get("entries", {}) if isinstance(data, dict) else None
+        if not isinstance(entries, dict):
+            raise LoopStateError(
+                f"Loop-state file at '{self.state_file}' is malformed. Remove it to start fresh."
+            )
         result: Dict[str, LoopEntry] = {}
         for sig, raw in entries.items():
             try:
+                require_types(raw, numbers=("count",), strings=("tool", "first_seen", "last_seen"))
                 result[sig] = LoopEntry(
                     signature=sig, tool=raw["tool"], count=raw["count"],
                     first_seen=raw["first_seen"], last_seen=raw["last_seen"],
                 )
-            except (KeyError, TypeError):
+            except (KeyError, TypeError, ValueError):
                 continue  # one malformed entry doesn't invalidate the rest
         return result
 

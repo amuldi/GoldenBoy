@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from goldenboy.core.budget import Budget
 from goldenboy.core.errors import CheckpointError
 from goldenboy.core.priorities import ExecutionUnit, Priority
+from goldenboy.core.validation import is_number
 
 # Bump when the on-disk schema changes in a way old readers can't handle.
 # A checkpoint written by a newer, incompatible version raises CheckpointError
@@ -115,6 +116,11 @@ class CheckpointManager:
             )
 
         version = state.get("version", 1)  # checkpoints predating this field are version 1
+        if not is_number(version):
+            raise CheckpointError(
+                f"Checkpoint file at '{self.checkpoint_file}' has a non-numeric version. "
+                "Remove it to start fresh."
+            )
         if version > CHECKPOINT_SCHEMA_VERSION:
             raise CheckpointError(
                 f"Checkpoint file at '{self.checkpoint_file}' was written by a newer, "

@@ -87,12 +87,6 @@ _OUTPUT_MULTIPLIER_MAX = 5.0
 # labeled approximation, not a measured per-task figure.
 _VERIFICATION_FRACTION = 0.15
 
-# Work implied by the task's scope, beyond what its wording or matching file
-# names show: scaled by `TaskComplexity.score`, so a task with no scope
-# signals adds nothing. Without it a system-wide migration and a typo fix
-# both landed on the 5% floor. A fixed, uncalibrated constant -- replace it
-# once `goldenboy report` telemetry supports fitting a real one.
-_SCOPE_TOKENS_AT_FULL_COMPLEXITY = 40_000
 
 _WIDE_CHARACTER = re.compile("[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af]")
 
@@ -319,7 +313,7 @@ class Estimator:
             (prompt_tokens + estimated_output_tokens) * _VERIFICATION_FRACTION
         )
 
-        scope_tokens = round(complexity.score * _SCOPE_TOKENS_AT_FULL_COMPLEXITY)
+        scope_tokens = round(complexity.score * self.config.scope_tokens_at_full_complexity)
 
         total_estimated_tokens = (
             relevant_tokens + prompt_tokens + estimated_output_tokens + verification_tokens + scope_tokens

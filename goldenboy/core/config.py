@@ -20,6 +20,7 @@ from dataclasses import dataclass, fields
 from typing import Any, Dict, Optional
 
 from goldenboy.core.errors import ConfigError
+from goldenboy.core.validation import is_number
 
 logger = logging.getLogger("goldenboy.config")
 
@@ -52,10 +53,15 @@ _RANGES = {
     # stopping. Must be >= 1 -- a threshold of 0 would flag the very first
     # attempt as a loop, which is never the intent.
     "loop_repeat_threshold": (1, None, True, False),
+    # Tokens added for a task whose complexity score is 1.0, scaled down
+    # linearly; 0 turns the scope term off.
+    "scope_tokens_at_full_complexity": (0, None, True, False),
 }
 
 
 def _validate(name: str, value) -> None:
+    if not is_number(value):
+        raise ConfigError(f"GoldenBoyConfig.{name} = {value!r} must be a finite number.")
     lo, hi, lo_incl, hi_incl = _RANGES[name]
     if lo is not None:
         ok = value >= lo if lo_incl else value > lo
@@ -102,6 +108,11 @@ class GoldenBoyConfig:
         loop_repeat_threshold: How many repeats of the same (tool, args,
             error) signature `goldenboy.core.loop_detection.LoopDetector`
             allows before recommending a stop. Valid range: [1, inf).
+        scope_tokens_at_full_complexity: Tokens `Estimator` adds for
+            exploration, edits and verification at complexity 1.0 (scaled
+            linearly below that). An uncalibrated starting value: lower it if
+            `goldenboy calibrate` shows consistent overestimation.
+            Valid range: [0, inf).
 
     Raises:
         ConfigError: if constructed with a value outside the ranges above.
@@ -113,6 +124,7 @@ class GoldenBoyConfig:
     max_budget_tokens: int = 100_000
     stale_after_seconds: float = 300.0
     loop_repeat_threshold: int = 3
+    scope_tokens_at_full_complexity: int = 40_000
 
     def __post_init__(self):
         for fld in fields(self):
