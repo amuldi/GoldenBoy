@@ -55,7 +55,7 @@ def test_anthropic_adapter_generate(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     from goldenboy.adapters.anthropic_adapter import AnthropicAdapter
 
-    adapter = AnthropicAdapter(model="claude-sonnet-4-5")
+    adapter = AnthropicAdapter(model="claude-sonnet-5-5")
 
     class _TextBlock:
         type = "text"
@@ -79,7 +79,7 @@ def test_anthropic_adapter_generate(monkeypatch):
     assert result.output_tokens == 5
     assert result.stop_reason == "end_turn"
     assert result.truncated is False
-    assert result.model == "claude-sonnet-4-5"
+    assert result.model == "claude-sonnet-5-5"
     assert result.provider == "anthropic"
     assert result.latency_ms >= 0.0
 
@@ -88,7 +88,7 @@ def test_anthropic_adapter_generate_truncated(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     from goldenboy.adapters.anthropic_adapter import AnthropicAdapter
 
-    adapter = AnthropicAdapter(model="claude-sonnet-4-5")
+    adapter = AnthropicAdapter(model="claude-sonnet-5-5")
 
     class _TextBlock:
         type = "text"
@@ -113,12 +113,12 @@ def test_anthropic_adapter_spec_resolves_from_registry(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     from goldenboy.adapters.anthropic_adapter import AnthropicAdapter
 
-    adapter = AnthropicAdapter(model="claude-sonnet-4-5")
+    adapter = AnthropicAdapter(model="claude-sonnet-5-5")
     spec = adapter.spec
 
     assert spec is not None
     assert spec.provider == "anthropic"
-    assert spec.model == "claude-sonnet-4-5"
+    assert spec.model == "claude-sonnet-5-5"
 
 
 def test_anthropic_adapter_spec_is_none_for_unknown_model(monkeypatch):

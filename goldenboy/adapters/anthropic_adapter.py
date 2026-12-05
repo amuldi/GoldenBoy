@@ -14,7 +14,7 @@ logger = logging.getLogger("goldenboy.adapters.anthropic")
 # Model used only for the tiny refresh probe below — never for real work.
 # Pinned to a fast/cheap model since the response content is discarded;
 # only the rate-limit response headers are read.
-_PROBE_MODEL = "claude-haiku-4-5-20251001"
+_PROBE_MODEL = "claude-haiku-5-5"
 
 # Anthropic's stop_reason values that mean the response was cut off before
 # the model naturally finished, as opposed to finishing normally ("end_turn"),
@@ -51,7 +51,7 @@ class AnthropicAdapter(ProviderAdapter):
         safety_margin: Optional[float] = None,
         config: Optional[GoldenBoyConfig] = None,
         clock: Optional[Callable[[], float]] = None,
-        model: str = "claude-sonnet-4-5",
+        model: str = "claude-sonnet-5-5",
     ):
         self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
         if not self.api_key:
@@ -148,8 +148,9 @@ class AnthropicAdapter(ProviderAdapter):
         *,
         max_output_tokens: int,
         reasoning_effort: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> GenerationResult:
-        """Make one real `messages.create` call to `self.model` and return
+        """Make one real `messages.create` call to `model` (default `self.model`) and return
         a normalized `GenerationResult`. Costs real tokens -- this is a
         genuine generation call, not a probe."""
         if reasoning_effort is not None:
@@ -160,9 +161,10 @@ class AnthropicAdapter(ProviderAdapter):
                 reasoning_effort,
             )
 
+        target_model = model or self.model
         start = self._clock()
         response = self.client.messages.create(
-            model=self.model,
+            model=target_model,
             max_tokens=max_output_tokens,
             messages=[{"role": "user", "content": prompt}],
         )
@@ -185,6 +187,6 @@ class AnthropicAdapter(ProviderAdapter):
             stop_reason=stop_reason,
             truncated=stop_reason in _TRUNCATED_STOP_REASONS,
             latency_ms=latency_ms,
-            model=self.model,
+            model=target_model,
             provider=self.provider_name,
         )

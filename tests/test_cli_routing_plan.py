@@ -58,7 +58,7 @@ def test_plan_route_respects_min_quality(monkeypatch, capsys):
     ])
     out = capsys.readouterr().out
     data = json.loads(out)
-    assert data["model"] in ("claude-opus-4-1",)
+    assert data["model"] in ("claude-opus-5-5",)
 
 
 def test_plan_route_rejects_blank_task(monkeypatch, capsys):

@@ -148,8 +148,9 @@ class OpenAIAdapter(ProviderAdapter):
         *,
         max_output_tokens: int,
         reasoning_effort: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> GenerationResult:
-        """Make one real `chat.completions.create` call to `self.model`
+        """Make one real `chat.completions.create` call to `model` (default `self.model`)
         and return a normalized `GenerationResult`. Costs real tokens --
         this is a genuine generation call, not a probe."""
         if reasoning_effort is not None:
@@ -160,9 +161,10 @@ class OpenAIAdapter(ProviderAdapter):
                 reasoning_effort,
             )
 
+        target_model = model or self.model
         start = self._clock()
         response = self.client.chat.completions.create(
-            model=self.model,
+            model=target_model,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=max_output_tokens,
         )
@@ -185,6 +187,6 @@ class OpenAIAdapter(ProviderAdapter):
             stop_reason=finish_reason,
             truncated=finish_reason in _TRUNCATED_FINISH_REASONS,
             latency_ms=latency_ms,
-            model=self.model,
+            model=target_model,
             provider=self.provider_name,
         )

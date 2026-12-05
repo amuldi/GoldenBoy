@@ -29,7 +29,7 @@ Policy Engine, if wired up) and execution, consistent with this codebase's
 import json
 import os
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from goldenboy.core.errors import GoldenBoyError
 from goldenboy.core.model_registry import ModelRegistry, ModelSpec, get_default_registry
@@ -123,8 +123,25 @@ class AdaptiveRouterConfig:
     reasoning `RouterConfig` already documents for `tier_models`)."""
 
     strategy: str = "cost_first"
+    # Output budget sent to a provider. The floor matters because the
+    # estimator's output guess scales with prompt length (a short prompt
+    # would otherwise get a handful of tokens), and thinking-capable models
+    # spend part of this budget before writing. The cap keeps non-streaming
+    # calls within SDK request-time limits.
+    min_output_budget_tokens: int = 4096
+    max_output_budget_tokens: int = 16000
+
+    def output_budget(self, estimated_output_tokens: int) -> int:
+        return min(
+            self.max_output_budget_tokens,
+            max(self.min_output_budget_tokens, estimated_output_tokens),
+        )
 
     def __post_init__(self) -> None:
+        if not 0 < self.min_output_budget_tokens <= self.max_output_budget_tokens:
+            raise AdaptiveRouterError(
+                "output budgets must satisfy 0 < min_output_budget_tokens <= max_output_budget_tokens."
+            )
         if self.strategy not in _VALID_STRATEGIES:
             raise AdaptiveRouterError(
                 f"adaptive_router config strategy={self.strategy!r} is not "
@@ -151,8 +168,14 @@ class AdaptiveRouterConfig:
                 f"Adaptive router config at '{config_path}' must be a JSON object, "
                 f"got {type(data).__name__}."
             )
-        strategy = data.get("strategy", "cost_first")
-        return cls(strategy=str(strategy))
+        kwargs: Dict[str, Any] = {"strategy": str(data.get("strategy", "cost_first"))}
+        for key in ("min_output_budget_tokens", "max_output_budget_tokens"):
+            if key in data:
+                value = data[key]
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise AdaptiveRouterError(f"adaptive router config '{key}' must be an integer.")
+                kwargs[key] = value
+        return cls(**kwargs)
 
 
 def _estimate_cost(spec: ModelSpec, input_tokens: int, output_tokens: int) -> float:

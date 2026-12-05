@@ -10,7 +10,7 @@ from goldenboy.core.model_registry import get_default_registry
 
 def _plan(
     provider="anthropic",
-    model="claude-haiku-4-5",
+    model="claude-haiku-5-5",
     output_budget_tokens=1000,
     fallback_chain=None,
 ) -> RoutingPlan:
@@ -79,7 +79,7 @@ class TestBudgetExhausted:
 
 class TestOutputTruncated:
     def test_increases_output_budget_when_room_remains(self):
-        plan = _plan(model="claude-haiku-4-5", output_budget_tokens=1000)
+        plan = _plan(model="claude-haiku-5-5", output_budget_tokens=1000)
         suggestion = suggest_escalation(
             EscalationReason.OUTPUT_TRUNCATED, plan, REGISTRY, attempt_count=0, max_attempts=3
         )
@@ -88,8 +88,8 @@ class TestOutputTruncated:
         assert suggestion.new_output_budget_tokens > plan.output_budget_tokens
 
     def test_escalates_model_when_already_near_max_output(self):
-        spec = REGISTRY.get("anthropic", "claude-haiku-4-5")
-        plan = _plan(model="claude-haiku-4-5", output_budget_tokens=spec.max_output_tokens)
+        spec = REGISTRY.get("anthropic", "claude-haiku-5-5")
+        plan = _plan(model="claude-haiku-5-5", output_budget_tokens=spec.max_output_tokens)
         suggestion = suggest_escalation(
             EscalationReason.OUTPUT_TRUNCATED, plan, REGISTRY, attempt_count=0, max_attempts=3
         )
@@ -103,7 +103,7 @@ class TestOutputTruncated:
 
 class TestInsufficientReasoningAndMissingContext:
     def test_insufficient_reasoning_escalates_model(self):
-        plan = _plan(model="claude-haiku-4-5")
+        plan = _plan(model="claude-haiku-5-5")
         suggestion = suggest_escalation(
             EscalationReason.INSUFFICIENT_REASONING, plan, REGISTRY, attempt_count=0, max_attempts=3
         )
@@ -115,7 +115,7 @@ class TestInsufficientReasoningAndMissingContext:
         assert (new_plan.provider, new_plan.model) != (plan.provider, plan.model)
 
     def test_missing_context_escalates_model(self):
-        plan = _plan(model="claude-haiku-4-5")
+        plan = _plan(model="claude-haiku-5-5")
         suggestion = suggest_escalation(
             EscalationReason.MISSING_CONTEXT, plan, REGISTRY, attempt_count=0, max_attempts=3
         )
@@ -123,9 +123,9 @@ class TestInsufficientReasoningAndMissingContext:
         assert suggestion.new_routing_plan is not None
 
     def test_already_at_frontier_quality_has_nothing_stronger(self):
-        # claude-opus-4-1 is already "frontier" -- the highest quality rank
+        # claude-opus-5-5 is already "frontier" -- the highest quality rank
         # in the registry, so there is nothing stronger to escalate to.
-        plan = _plan(model="claude-opus-4-1")
+        plan = _plan(model="claude-opus-5-5")
         suggestion = suggest_escalation(
             EscalationReason.INSUFFICIENT_REASONING, plan, REGISTRY, attempt_count=0, max_attempts=3
         )
@@ -136,8 +136,8 @@ class TestInsufficientReasoningAndMissingContext:
 class TestProviderFailure:
     def test_uses_fallback_chain_when_present(self):
         plan = _plan(
-            model="claude-haiku-4-5",
-            fallback_chain=[("openai", "gpt-4o-mini"), ("anthropic", "claude-sonnet-4-5")],
+            model="claude-haiku-5-5",
+            fallback_chain=[("openai", "gpt-4o-mini"), ("anthropic", "claude-sonnet-5-5")],
         )
         suggestion = suggest_escalation(
             EscalationReason.PROVIDER_FAILURE, plan, REGISTRY, attempt_count=0, max_attempts=3
@@ -148,7 +148,7 @@ class TestProviderFailure:
         assert REGISTRY.get("openai", "gpt-4o-mini") is not None
 
     def test_escalates_model_when_no_fallback_chain(self):
-        plan = _plan(model="claude-haiku-4-5", fallback_chain=[])
+        plan = _plan(model="claude-haiku-5-5", fallback_chain=[])
         suggestion = suggest_escalation(
             EscalationReason.PROVIDER_FAILURE, plan, REGISTRY, attempt_count=0, max_attempts=3
         )

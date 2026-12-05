@@ -4,7 +4,7 @@ import logging
 import os
 import sys
 from argparse import ArgumentParser, ArgumentTypeError
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from goldenboy.adapters.mock import MockProvider
 from goldenboy.analytics import data_quality
@@ -699,7 +699,7 @@ def plan_route_cmd(args):
 
     try:
         router_config = (
-            AdaptiveRouterConfig(strategy=args.strategy)
+            replace(AdaptiveRouterConfig.load(), strategy=args.strategy)
             if args.strategy
             else AdaptiveRouterConfig.load()
         )
@@ -720,7 +720,7 @@ def plan_route_cmd(args):
         min_quality=args.min_quality,
         available_budget_usd=args.available_budget_usd,
         estimated_input_tokens=estimate.prompt_tokens,
-        estimated_output_tokens=estimate.estimated_output_tokens,
+        estimated_output_tokens=router_config.output_budget(estimate.estimated_output_tokens),
     )
 
     if args.json:

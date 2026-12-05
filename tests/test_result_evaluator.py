@@ -20,7 +20,7 @@ def _gen_result(truncated: bool, stop_reason: str = "end_turn") -> GenerationRes
         stop_reason=stop_reason,
         truncated=truncated,
         latency_ms=12.0,
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-5-5",
         provider="anthropic",
     )
 

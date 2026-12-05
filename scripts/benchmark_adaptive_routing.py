@@ -36,18 +36,10 @@ whole point is isolating Golden Boy's own routing/escalation logic from
 provider variance, and spending real money was not asked for. That default
 is documented, not hidden.
 
-Design, to avoid a specific trap: `ProviderAdapter.generate()` has no
-`model` parameter -- a concrete adapter is permanently bound to one model
-at construction (see `adapters/base.py`). `GoldenBoy.adapters` is keyed by
-*provider*, not by provider+model, so only one model per provider can ever
-actually execute inside one `GoldenBoy` instance, even though
-`AdaptiveModelRouter` reasons over every model `ModelRegistry` has for that
-provider. To keep "which model got selected" and "which model actually
-executed" from silently diverging, each condition below is run against a
-`ModelRegistry` that is deliberately scoped to exactly one model per
-provider -- a real subset of `model_registry.py`'s built-in defaults, never
-an invented entry -- so the router's selection and the adapter's fixed
-model are always the same model, by construction, not by coincidence.
+Design: each condition is run against a `ModelRegistry` scoped to exactly
+one model per provider -- a real subset of `model_registry.py`'s built-in
+defaults, never an invented entry -- so the two conditions differ only in
+which models routing may choose from.
 """
 import os
 import sys
@@ -80,20 +72,20 @@ def _subset(*pairs: tuple) -> ModelRegistry:
 
 
 # Baseline: the single highest quality_class ("frontier") model in the whole
-# default registry -- claude-opus-4-1. Scoped to just this one entry so
+# default registry -- claude-opus-5-5. Scoped to just this one entry so
 # there is no ambiguity about which model the single adapter executes.
-BASELINE_REGISTRY = _subset(("anthropic", "claude-opus-4-1"))
+BASELINE_REGISTRY = _subset(("anthropic", "claude-opus-5-5"))
 BASELINE_ADAPTERS: Dict[str, MockProvider] = {
-    "anthropic": MockProvider(model="claude-opus-4-1", initial_percentage=100.0),
+    "anthropic": MockProvider(model="claude-opus-5-5", initial_percentage=100.0),
 }
 
 # Adaptive: two real, differently-priced/quality-classed models, one per
-# provider -- claude-haiku-4-5 (fast/cheap) and gpt-4o (balanced/pricier).
+# provider -- claude-haiku-5-5 (fast/cheap) and gpt-4o (balanced/pricier).
 # `AdaptiveModelRouter`'s real "adaptive" strategy picks between them based
 # on real complexity scoring, not a hand-picked answer.
-ADAPTIVE_REGISTRY = _subset(("anthropic", "claude-haiku-4-5"), ("openai", "gpt-4o"))
+ADAPTIVE_REGISTRY = _subset(("anthropic", "claude-haiku-5-5"), ("openai", "gpt-4o"))
 ADAPTIVE_ADAPTERS: Dict[str, MockProvider] = {
-    "anthropic": MockProvider(model="claude-haiku-4-5", initial_percentage=100.0),
+    "anthropic": MockProvider(model="claude-haiku-5-5", initial_percentage=100.0),
     "openai": MockProvider(model="gpt-4o", initial_percentage=100.0),
 }
 
@@ -327,12 +319,12 @@ def main() -> None:
         f.write(
             "## Method\n\n"
             "- **Baseline**: `GoldenBoy.run()` with a `ModelRegistry` containing only "
-            "`anthropic:claude-opus-4-1` (the single highest `quality_class=\"frontier\"` "
+            "`anthropic:claude-opus-5-5` (the single highest `quality_class=\"frontier\"` "
             "model in the full default registry) and a single matching adapter -- every task "
             "is forced onto this one model; `AdaptiveModelRouter` is still called for real, it "
             "just has only one qualifying candidate.\n"
             "- **Adaptive**: `GoldenBoy.run()` with a `ModelRegistry` containing exactly "
-            "`anthropic:claude-haiku-4-5` (fast/cheap) and `openai:gpt-4o` (balanced/pricier), "
+            "`anthropic:claude-haiku-5-5` (fast/cheap) and `openai:gpt-4o` (balanced/pricier), "
             "and matching adapters for both, routed with the real `\"adaptive\"` strategy "
             "(cost-first below the HIGH complexity threshold, quality-first at/above it).\n"
             "- 6 tasks across 3 complexity tiers (simple/medium/complex) x 2 task-type "
@@ -367,7 +359,7 @@ def main() -> None:
                 f"- Total projected cost across all 6 tasks: baseline ${total_baseline_cost:.6f}, "
                 f"adaptive ${total_adaptive_cost:.6f} ({pct:.1f}% {'lower' if pct >= 0 else 'higher'} "
                 "under adaptive) -- entirely a function of real published per-1K pricing differences "
-                "between claude-opus-4-1 and the two adaptive-condition models, times real (mocked) "
+                "between claude-opus-5-5 and the two adaptive-condition models, times real (mocked) "
                 "token counts; MockProvider's output text/length does not depend on which model is "
                 "configured, so this delta reflects routing choice and pricing only, not any "
                 "difference in generation quality (mock providers do not vary by model).\n"

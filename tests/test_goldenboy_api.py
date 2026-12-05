@@ -28,7 +28,7 @@ class FakeTruncatingAdapter(ProviderAdapter):
 
     provider_name = "anthropic"
 
-    def __init__(self, model: str = "claude-haiku-4-5", scripted_results=None):
+    def __init__(self, model: str = "claude-haiku-5-5", scripted_results=None):
         self.model = model
         self._scripted = list(scripted_results or [])
         self.call_count = 0
@@ -36,7 +36,9 @@ class FakeTruncatingAdapter(ProviderAdapter):
     def get_available_budget(self) -> Budget:
         return Budget(remaining_percentage=100.0, source="fake", confidence=UsageConfidence.EXACT)
 
-    def generate(self, prompt: str, *, max_output_tokens: int, reasoning_effort: Optional[str] = None):
+    def generate(
+        self, prompt: str, *, max_output_tokens: int, reasoning_effort: Optional[str] = None, model=None
+    ):
         result = self._scripted[min(self.call_count, len(self._scripted) - 1)]
         self.call_count += 1
         return result
@@ -50,7 +52,7 @@ def _truncated_result(output_tokens: int = 50) -> GenerationResult:
         stop_reason="max_tokens",
         truncated=True,
         latency_ms=1.0,
-        model="claude-haiku-4-5",
+        model="claude-haiku-5-5",
         provider="anthropic",
     )
 
@@ -63,13 +65,13 @@ def _ok_result(text: str = "done, LOGINBUG fixed") -> GenerationResult:
         stop_reason="end_turn",
         truncated=False,
         latency_ms=1.0,
-        model="claude-haiku-4-5",
+        model="claude-haiku-5-5",
         provider="anthropic",
     )
 
 
 def _mock_adapters():
-    anthropic = MockProvider(model="claude-haiku-4-5")
+    anthropic = MockProvider(model="claude-haiku-5-5")
     anthropic.provider_name = "anthropic"
     openai = MockProvider(model="gpt-4o-mini")
     openai.provider_name = "openai"
@@ -194,8 +196,8 @@ def test_insufficient_first_attempt_escalates_and_succeeds(audit_store, spending
     assert result.attempts[1].evaluation.sufficient is True
     assert adapter.call_count == 2
     expected_cost = sum(
-        (a.generation_result.input_tokens / 1000.0) * 0.001
-        + (a.generation_result.output_tokens / 1000.0) * 0.005
+        (a.generation_result.input_tokens / 1000.0) * 0.0001
+        + (a.generation_result.output_tokens / 1000.0) * 0.0005
         for a in result.attempts
     )
     assert result.total_cost_usd == pytest.approx(expected_cost)
@@ -229,7 +231,7 @@ def test_budget_exhausted_mid_escalation_stops_cleanly(audit_store, spending_sto
     )
     gb = GoldenBoy(adapters={"anthropic": adapter}, audit_store=audit_store, spending_store=spending_store)
 
-    result = gb.run("fix the LOGINBUG", available_budget_usd=1.0, max_attempts=5)
+    result = gb.run("fix the LOGINBUG", available_budget_usd=0.1, max_attempts=5)
 
     assert result.sufficient is False
     assert result.stopped_reason == "STOP_BUDGET_EXHAUSTED"

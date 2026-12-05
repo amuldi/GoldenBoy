@@ -6,7 +6,7 @@ none is invented -- see ROADMAP.md's "no fabricated benchmark numbers or
 'supports X' claims" principle) and does not hardcode a dependency on any
 single AI provider. `ModelRouter.route()` therefore returns a tier from a
 fixed, provider-neutral vocabulary (`ModelTier`); mapping a tier to an
-actual model identifier (e.g. "claude-haiku-4-5" or "gpt-4o-mini") is an
+actual model identifier (e.g. "claude-haiku-5-5" or "gpt-4o-mini") is an
 opt-in, caller-supplied configuration (`RouterConfig.tier_models`,
 `.goldenboy/router.json`) -- if it's not configured, `RoutingDecision.
 model_name` is simply `None`, not a guessed default.

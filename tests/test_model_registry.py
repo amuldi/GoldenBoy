@@ -21,10 +21,10 @@ from goldenboy.core.model_registry import (
 
 def test_defaults_load_and_contain_known_models():
     registry = ModelRegistry()
-    spec = registry.get("anthropic", "claude-sonnet-4-5")
+    spec = registry.get("anthropic", "claude-sonnet-5-5")
     assert spec is not None
     assert spec.provider == "anthropic"
-    assert spec.context_window == 200_000
+    assert spec.context_window == 1_000_000
     assert spec.input_cost_per_1k > 0
     assert spec.output_cost_per_1k > 0
 
@@ -38,7 +38,7 @@ def test_unknown_model_lookup_returns_none_not_a_guess():
 def test_all_returns_every_registered_spec():
     registry = ModelRegistry()
     specs = registry.all()
-    assert "anthropic:claude-sonnet-4-5" in specs
+    assert "anthropic:claude-sonnet-5-5" in specs
     assert "openai:gpt-4o" in specs
     assert all(isinstance(s, ModelSpec) for s in specs.values())
 
@@ -82,7 +82,7 @@ def test_model_spec_rejects_negative_cost():
 def test_load_with_missing_override_file_uses_defaults_only(tmp_path):
     missing = tmp_path / "models.json"
     registry = ModelRegistry.load(config_path=str(missing))
-    assert registry.get("anthropic", "claude-sonnet-4-5") is not None
+    assert registry.get("anthropic", "claude-sonnet-5-5") is not None
 
 
 def test_load_override_extends_and_overrides(tmp_path):
@@ -93,7 +93,7 @@ def test_load_override_extends_and_overrides(tmp_path):
                 # Overrides an existing default entry's price.
                 {
                     "provider": "anthropic",
-                    "model": "claude-sonnet-4-5",
+                    "model": "claude-sonnet-5-5",
                     "context_window": 200_000,
                     "max_output_tokens": 64_000,
                     "input_cost_per_1k": 0.0099,
@@ -126,7 +126,7 @@ def test_load_override_extends_and_overrides(tmp_path):
 
     registry = ModelRegistry.load(config_path=str(override_path))
 
-    overridden = registry.get("anthropic", "claude-sonnet-4-5")
+    overridden = registry.get("anthropic", "claude-sonnet-5-5")
     assert overridden.input_cost_per_1k == 0.0099
 
     extended = registry.get("custom", "custom-model-1")

@@ -55,6 +55,7 @@ class MockProvider(ProviderAdapter):
         *,
         max_output_tokens: int,
         reasoning_effort: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> GenerationResult:
         """Deterministic, no-network stand-in for a real generation call.
         Output token count is `min(len(prompt.split()), max_output_tokens)`
@@ -72,6 +73,6 @@ class MockProvider(ProviderAdapter):
             stop_reason="max_tokens" if truncated else "end_turn",
             truncated=truncated,
             latency_ms=0.0,
-            model=self.model,
+            model=model or self.model,
             provider=self.provider_name,
         )

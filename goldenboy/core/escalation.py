@@ -27,6 +27,7 @@ from typing import Optional
 from goldenboy.core.adaptive_router import (
     _QUALITY_RANK,
     AdaptiveModelRouter,
+    AdaptiveRouterConfig,
     RoutingPlan,
 )
 from goldenboy.core.model_registry import ModelRegistry
@@ -85,7 +86,7 @@ class EscalationSuggestion:
 
 
 def _escalate_model_plan(
-    current_plan: RoutingPlan, registry: ModelRegistry
+    current_plan: RoutingPlan, registry: ModelRegistry, budget_usd: float = _UNBOUNDED_BUDGET_USD
 ) -> Optional[RoutingPlan]:
     """Ask `AdaptiveModelRouter` (never duplicating its filtering logic)
     for the highest-quality qualifying model, one quality rank above the
@@ -101,15 +102,14 @@ def _escalate_model_plan(
     target_rank = min(current_rank + 1, max(_QUALITY_RANK.values()))
     target_quality = _RANK_TO_QUALITY[target_rank]
 
-    router = AdaptiveModelRouter(registry=registry)
-    router.config.strategy = "quality_first"
+    router = AdaptiveModelRouter(registry=registry, config=AdaptiveRouterConfig(strategy="quality_first"))
 
     new_plan = router.route(
         task_type=current_plan.task_type,
         complexity_label=current_plan.complexity,
         capability_requirements=current_plan.capability_requirements_used,
         min_quality=target_quality,
-        available_budget_usd=_UNBOUNDED_BUDGET_USD,
+        available_budget_usd=budget_usd,
         estimated_input_tokens=current_plan.input_budget_tokens,
         estimated_output_tokens=current_plan.output_budget_tokens,
     )
@@ -126,6 +126,8 @@ def suggest_escalation(
     registry: ModelRegistry,
     attempt_count: int,
     max_attempts: int,
+    remaining_budget_usd: Optional[float] = None,
+    max_output_budget_tokens: Optional[int] = None,
 ) -> EscalationSuggestion:
     """Pure function: given why the last attempt failed and the current
     routing plan, suggest ONE next step. Never executes anything, never
@@ -133,7 +135,11 @@ def suggest_escalation(
 
     Hard cap (non-negotiable): once `attempt_count >= max_attempts`, this
     always returns `STOP_MAX_ATTEMPTS`, regardless of `reason` -- checked
-    first, before any reason-specific logic."""
+    first, before any reason-specific logic.
+
+    `remaining_budget_usd`, when given, is a hard bound: a next step whose
+    projected cost exceeds it is never suggested (`STOP_BUDGET_EXHAUSTED`
+    instead). `max_output_budget_tokens` caps any raised output budget."""
     if attempt_count >= max_attempts:
         return EscalationSuggestion(
             action=EscalationAction.STOP_MAX_ATTEMPTS,
@@ -149,9 +155,32 @@ def suggest_escalation(
             reason="Caller reported budget exhausted; no escalation can fix that -- stop.",
         )
 
+    budget = _UNBOUNDED_BUDGET_USD if remaining_budget_usd is None else remaining_budget_usd
+
+    def affordable(provider: str, model: str, output_tokens: int) -> bool:
+        spec = registry.get(provider, model)
+        if spec is None:
+            return remaining_budget_usd is None
+        return spec.estimate_cost(current_plan.input_budget_tokens, output_tokens) <= budget
+
+    def nothing_left(why: str) -> EscalationSuggestion:
+        """Distinguish "nothing stronger exists" from "can't afford it"."""
+        if _escalate_model_plan(current_plan, registry) is not None:
+            return EscalationSuggestion(
+                action=EscalationAction.STOP_BUDGET_EXHAUSTED,
+                reason=f"{why} A next step exists but exceeds the remaining ${budget:.6f}.",
+            )
+        return EscalationSuggestion(action=EscalationAction.STOP_MAX_ATTEMPTS, reason=why)
+
     if reason is EscalationReason.PROVIDER_FAILURE:
-        if current_plan.fallback_chain:
-            fallback_provider, fallback_model = current_plan.fallback_chain[0]
+        candidates = [
+            index for index, (provider, model) in enumerate(current_plan.fallback_chain)
+            if remaining_budget_usd is None
+            or affordable(provider, model, current_plan.output_budget_tokens)
+        ]
+        if candidates:
+            first = candidates[0]
+            fallback_provider, fallback_model = current_plan.fallback_chain[first]
             fallback_spec = registry.get(fallback_provider, fallback_model)
             new_plan = RoutingPlan(
                 task_type=current_plan.task_type,
@@ -166,7 +195,7 @@ def suggest_escalation(
                 input_budget_tokens=current_plan.input_budget_tokens,
                 output_budget_tokens=current_plan.output_budget_tokens,
                 estimated_cost=None,
-                fallback_chain=current_plan.fallback_chain[1:],
+                fallback_chain=current_plan.fallback_chain[first + 1:],
                 capability_requirements_used=current_plan.capability_requirements_used,
                 fits_budget=fallback_spec is not None,
             )
@@ -181,7 +210,7 @@ def suggest_escalation(
             )
         # No fallback available -- escalate model instead, same as the
         # reasoning/context-insufficiency path below.
-        escalated = _escalate_model_plan(current_plan, registry)
+        escalated = _escalate_model_plan(current_plan, registry, budget)
         if escalated is not None:
             return EscalationSuggestion(
                 action=EscalationAction.ESCALATE_MODEL,
@@ -191,12 +220,9 @@ def suggest_escalation(
                 ),
                 new_routing_plan=escalated,
             )
-        return EscalationSuggestion(
-            action=EscalationAction.STOP_MAX_ATTEMPTS,
-            reason=(
-                "Provider failure, no fallback_chain entry, and no stronger registered "
-                "model qualifies -- nothing left to suggest."
-            ),
+        return nothing_left(
+            "Provider failure, no fallback_chain entry, and no stronger registered "
+            "model qualifies -- nothing left to suggest."
         )
 
     if reason is EscalationReason.OUTPUT_TRUNCATED:
@@ -206,11 +232,17 @@ def suggest_escalation(
             else None
         )
         if current_spec is not None:
-            near_max = current_plan.output_budget_tokens >= (
-                current_spec.max_output_tokens * _OUTPUT_BUDGET_NEAR_MAX_FRACTION
-            )
+            ceiling = current_spec.max_output_tokens
+            if max_output_budget_tokens is not None:
+                ceiling = min(ceiling, max_output_budget_tokens)
+            near_max = current_plan.output_budget_tokens >= ceiling * _OUTPUT_BUDGET_NEAR_MAX_FRACTION
             if not near_max:
-                new_budget = compute_output_budget_tokens(1.0, current_spec)
+                new_budget = min(ceiling, compute_output_budget_tokens(1.0, current_spec))
+                if not affordable(current_spec.provider, current_spec.model, new_budget):
+                    return EscalationSuggestion(
+                        action=EscalationAction.STOP_BUDGET_EXHAUSTED,
+                        reason=f"A {new_budget}-token retry exceeds the remaining ${budget:.6f}.",
+                    )
                 if new_budget > current_plan.output_budget_tokens:
                     return EscalationSuggestion(
                         action=EscalationAction.INCREASE_OUTPUT_BUDGET,
@@ -224,7 +256,7 @@ def suggest_escalation(
                     )
         # Already near/at the model's own max output -- a bigger budget on
         # the *same* model won't help; escalate to a different model.
-        escalated = _escalate_model_plan(current_plan, registry)
+        escalated = _escalate_model_plan(current_plan, registry, budget)
         if escalated is not None:
             return EscalationSuggestion(
                 action=EscalationAction.ESCALATE_MODEL,
@@ -235,17 +267,14 @@ def suggest_escalation(
                 ),
                 new_routing_plan=escalated,
             )
-        return EscalationSuggestion(
-            action=EscalationAction.STOP_MAX_ATTEMPTS,
-            reason=(
-                "Output was truncated, the current model is at its max output budget, and no "
-                "stronger registered model qualifies -- nothing left to suggest."
-            ),
+        return nothing_left(
+            "Output was truncated, the current model is at its max output budget, and no "
+            "stronger registered model qualifies -- nothing left to suggest."
         )
 
     # INSUFFICIENT_REASONING / MISSING_CONTEXT: caller asserts the model
     # itself wasn't capable/informed enough -- escalate to a stronger model.
-    escalated = _escalate_model_plan(current_plan, registry)
+    escalated = _escalate_model_plan(current_plan, registry, budget)
     if escalated is not None:
         return EscalationSuggestion(
             action=EscalationAction.ESCALATE_MODEL,
@@ -255,10 +284,7 @@ def suggest_escalation(
             ),
             new_routing_plan=escalated,
         )
-    return EscalationSuggestion(
-        action=EscalationAction.STOP_MAX_ATTEMPTS,
-        reason=(
-            f"Caller reported {reason.value}, but no stronger registered model qualifies -- "
-            "nothing left to suggest."
-        ),
+    return nothing_left(
+        f"Caller reported {reason.value}, but no stronger registered model qualifies -- "
+        "nothing left to suggest."
     )

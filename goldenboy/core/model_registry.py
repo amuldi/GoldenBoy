@@ -20,7 +20,7 @@ not pick a model for a task or tier -- that's Stage 2's router job.
 import json
 import logging
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import MISSING, asdict, dataclass, fields
 from typing import Dict, Optional
 
 from goldenboy.core.errors import GoldenBoyError
@@ -61,6 +61,24 @@ class ModelSpec:
     supports_structured_output: bool
     quality_class: str  # "fast" | "balanced" | "frontier"
     latency_class: str  # "low" | "medium" | "high"
+    # Optional second price tier: when a request's input exceeds the
+    # threshold, both long-context rates apply to the whole request.
+    long_context_threshold_tokens: Optional[int] = None
+    long_input_cost_per_1k: Optional[float] = None
+    long_output_cost_per_1k: Optional[float] = None
+
+    def estimate_cost(self, input_tokens: int, output_tokens: int) -> float:
+        """USD cost of one request at this model's registered rates."""
+        input_rate, output_rate = self.input_cost_per_1k, self.output_cost_per_1k
+        if (
+            self.long_context_threshold_tokens is not None
+            and input_tokens > self.long_context_threshold_tokens
+        ):
+            if self.long_input_cost_per_1k is not None:
+                input_rate = self.long_input_cost_per_1k
+            if self.long_output_cost_per_1k is not None:
+                output_rate = self.long_output_cost_per_1k
+        return (input_tokens / 1000.0) * input_rate + (output_tokens / 1000.0) * output_rate
 
     def __post_init__(self) -> None:
         if self.quality_class not in _VALID_QUALITY_CLASSES:
@@ -100,30 +118,30 @@ class ModelSpec:
 
 _DEFAULT_MODELS = [
     # --- Anthropic ---
-    # Source: Anthropic's published model pricing (docs.anthropic.com/en/docs/about-claude/pricing)
-    # and model overview pages, for the Claude 4.x family current as of this
-    # codebase's knowledge cutoff.
+    # Source: platform.claude.com/docs/en/models/overview and
+    # /about-claude/model-deprecations, checked 2026-12-05. Retirement dates
+    # are tracked in `goldenboy.core.model_lifecycle`.
     ModelSpec(
         provider="anthropic",
-        model="claude-opus-4-1",
-        context_window=200_000,
-        max_output_tokens=32_000,
-        input_cost_per_1k=0.015,
-        output_cost_per_1k=0.075,
+        model="claude-opus-5-5",
+        context_window=1_000_000,
+        max_output_tokens=128_000,
+        input_cost_per_1k=0.004,
+        output_cost_per_1k=0.02,
         supports_reasoning_effort=False,
         supports_tools=True,
         supports_vision=True,
         supports_structured_output=True,
         quality_class="frontier",
-        latency_class="high",
+        latency_class="medium",
     ),
     ModelSpec(
         provider="anthropic",
-        model="claude-sonnet-4-5",
-        context_window=200_000,
-        max_output_tokens=64_000,
-        input_cost_per_1k=0.003,
-        output_cost_per_1k=0.015,
+        model="claude-sonnet-5-5",
+        context_window=1_000_000,
+        max_output_tokens=128_000,
+        input_cost_per_1k=0.002,
+        output_cost_per_1k=0.01,
         supports_reasoning_effort=False,
         supports_tools=True,
         supports_vision=True,
@@ -133,17 +151,20 @@ _DEFAULT_MODELS = [
     ),
     ModelSpec(
         provider="anthropic",
-        model="claude-haiku-4-5",
-        context_window=200_000,
-        max_output_tokens=64_000,
-        input_cost_per_1k=0.001,
-        output_cost_per_1k=0.005,
+        model="claude-haiku-5-5",
+        context_window=1_000_000,
+        max_output_tokens=128_000,
+        input_cost_per_1k=0.0001,
+        output_cost_per_1k=0.0005,
         supports_reasoning_effort=False,
         supports_tools=True,
         supports_vision=True,
         supports_structured_output=True,
         quality_class="fast",
         latency_class="low",
+        long_context_threshold_tokens=100_000,
+        long_input_cost_per_1k=0.0005,
+        long_output_cost_per_1k=0.0025,
     ),
     # --- OpenAI ---
     # Source: OpenAI's published API pricing page (openai.com/api/pricing)
@@ -183,6 +204,7 @@ _DEFAULT_MODELS = [
 ]
 
 _SPEC_FIELD_NAMES = {f.name for f in fields(ModelSpec)}
+_REQUIRED_SPEC_FIELD_NAMES = {f.name for f in fields(ModelSpec) if f.default is MISSING}
 
 
 def _key(provider: str, model: str) -> str:
@@ -235,7 +257,7 @@ class ModelRegistry:
                         f"Model registry entry #{i} in '{config_path}' must be a JSON "
                         f"object, got {type(entry).__name__}."
                     )
-                missing = _SPEC_FIELD_NAMES - set(entry)
+                missing = _REQUIRED_SPEC_FIELD_NAMES - set(entry)
                 if missing:
                     raise ModelRegistryError(
                         f"Model registry entry #{i} in '{config_path}' is missing "
@@ -248,7 +270,7 @@ class ModelRegistry:
                         i, config_path, ", ".join(sorted(unknown)),
                     )
                 try:
-                    spec = ModelSpec(**{k: entry[k] for k in _SPEC_FIELD_NAMES})
+                    spec = ModelSpec(**{k: entry[k] for k in _SPEC_FIELD_NAMES if k in entry})
                 except TypeError as e:
                     raise ModelRegistryError(
                         f"Model registry entry #{i} in '{config_path}' is invalid: {e}"

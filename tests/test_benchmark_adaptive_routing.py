@@ -36,7 +36,7 @@ def test_run_condition_executes_real_golden_boy_pipeline_with_mock_provider():
     result = _run_condition(task, BASELINE_ADAPTERS, BASELINE_REGISTRY, strategy="quality_first")
     assert isinstance(result, ConditionResult)
     assert result.result.sufficient is True
-    assert result.selected == "anthropic:claude-opus-4-1"
+    assert result.selected == "anthropic:claude-opus-5-5"
     assert result.total_tokens == result.input_tokens + result.output_tokens
     assert result.total_tokens > 0
     assert result.wall_clock_ms >= 0.0
@@ -45,11 +45,11 @@ def test_run_condition_executes_real_golden_boy_pipeline_with_mock_provider():
 def test_baseline_always_selects_the_one_registered_model():
     for task in TASKS:
         result = _run_condition(task, BASELINE_ADAPTERS, BASELINE_REGISTRY, strategy="quality_first")
-        assert result.selected == "anthropic:claude-opus-4-1"
+        assert result.selected == "anthropic:claude-opus-5-5"
 
 
 def test_adaptive_selects_a_qualifying_model_from_its_own_registry():
-    valid = {f"{p}:{m}" for p, m in [("anthropic", "claude-haiku-4-5"), ("openai", "gpt-4o")]}
+    valid = {f"{p}:{m}" for p, m in [("anthropic", "claude-haiku-5-5"), ("openai", "gpt-4o")]}
     for task in TASKS:
         result = _run_condition(task, ADAPTIVE_ADAPTERS, ADAPTIVE_REGISTRY, strategy="adaptive")
         assert result.selected in valid

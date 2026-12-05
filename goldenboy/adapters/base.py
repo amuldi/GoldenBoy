@@ -57,7 +57,7 @@ class ProviderAdapter(ABC):
     """
 
     #: Set by subclasses in __init__ to the model identifier they're
-    #: configured to call (e.g. "claude-sonnet-4-5"). Used by `.spec`
+    #: configured to call (e.g. "claude-sonnet-5-5"). Used by `.spec`
     #: below to look up that model's `ModelSpec`. None on adapters (like
     #: MockProvider, by default) that aren't tied to one real model.
     model: Optional[str] = None
@@ -92,6 +92,7 @@ class ProviderAdapter(ABC):
         *,
         max_output_tokens: int,
         reasoning_effort: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> "GenerationResult":
         """Make one real generation call to the underlying model and
         return a normalized `GenerationResult`.
@@ -99,7 +100,8 @@ class ProviderAdapter(ABC):
         Unlike `execute_unit` (which pretends to "do the task" and is
         deliberately unsupported by real provider adapters -- see the
         class docstring), `generate()` is an honest, narrow capability:
-        it sends `prompt` to the configured model and reports back
+        it sends `prompt` to `model` (default: the adapter's configured
+        `self.model`) and reports back
         exactly what the provider returned (text + token usage + stop
         reason), nothing more. It does not loop, use tools, or interpret
         the response -- callers decide what to do with it.

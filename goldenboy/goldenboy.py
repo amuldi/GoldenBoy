@@ -19,6 +19,7 @@ This mirrors `goldenboy.integration.budget_aware_execution`'s spirit:
 compose existing pieces explicitly, log every decision, never silently
 retry past what the caller allowed.
 """
+import inspect
 import time
 import uuid
 from dataclasses import dataclass, field, replace
@@ -105,6 +106,11 @@ def _estimate_cost_usd(plan: RoutingPlan, result: GenerationResult, registry: Mo
     ) * spec.output_cost_per_1k
 
 
+def _accepts_model(adapter: ProviderAdapter) -> bool:
+    parameters = inspect.signature(adapter.generate).parameters
+    return "model" in parameters or any(p.kind is p.VAR_KEYWORD for p in parameters.values())
+
+
 def _escalation_reason_for(evaluation: EvaluationResult, truncation: EvaluationResult) -> EscalationReason:
     """Map a Stage-3 evaluation outcome to the Stage-3 `EscalationReason`
     vocabulary. Truncation is checked first since it's the most specific,
@@ -144,6 +150,12 @@ class GoldenBoy:
                 "(e.g. {'anthropic': AnthropicAdapter(...)}) -- it does not "
                 "construct any adapter itself."
             )
+        for provider, adapter in adapters.items():
+            if not _accepts_model(adapter):
+                raise GoldenBoyRunError(
+                    f"Adapter for '{provider}' has a generate() without a `model` keyword argument, "
+                    "so the routed model could not be honored. Add `model: Optional[str] = None`."
+                )
         self.adapters = adapters
         full_registry = registry or get_default_registry()
         # Scope the registry to providers we were actually given an adapter
@@ -174,11 +186,15 @@ class GoldenBoy:
         capability_requirements: CapabilityRequirements,
         min_quality: str,
         available_budget_usd: float,
+        max_output_tokens: Optional[int] = None,
     ) -> RoutingPlan:
         estimate = self.estimator.estimate_task(prompt)
         classification = self.task_classifier.classify(prompt)
         effective_task_type = task_type or classification.task_type.value
         complexity_label = _complexity_label(estimate.complexity_score)
+        output_tokens = max_output_tokens or self.router_config.output_budget(
+            estimate.estimated_output_tokens
+        )
         return self.router.route(
             task_type=effective_task_type,
             complexity_label=complexity_label,
@@ -186,7 +202,7 @@ class GoldenBoy:
             min_quality=min_quality,
             available_budget_usd=available_budget_usd,
             estimated_input_tokens=estimate.prompt_tokens,
-            estimated_output_tokens=estimate.estimated_output_tokens,
+            estimated_output_tokens=output_tokens,
         )
 
     # -- step 3 ----------------------------------------------------------
@@ -211,6 +227,7 @@ class GoldenBoy:
         json_schema: Optional[Dict[str, Any]] = None,
         min_quality: str = _DEFAULT_MIN_QUALITY,
         task_id: Optional[str] = None,
+        max_output_tokens: Optional[int] = None,
     ) -> GoldenBoyRunResult:
         """Run `prompt` through the full governed, routed, evaluated,
         escalation-capable pipeline. See module docstring for the step
@@ -236,6 +253,9 @@ class GoldenBoy:
         if max_attempts < 1:
             raise GoldenBoyRunError(f"max_attempts must be >= 1, got {max_attempts!r}.")
 
+        if max_output_tokens is not None and max_output_tokens < 1:
+            raise GoldenBoyRunError(f"max_output_tokens must be >= 1, got {max_output_tokens!r}.")
+
         task_id = task_id or uuid.uuid4().hex
         capability_requirements = capability_requirements or CapabilityRequirements()
         remaining_budget_usd = available_budget_usd
@@ -250,7 +270,8 @@ class GoldenBoy:
 
         # Steps 1 + 2: classify/estimate, build the first RoutingPlan.
         plan = self._build_plan(
-            prompt, task_type, capability_requirements, min_quality, remaining_budget_usd
+            prompt, task_type, capability_requirements, min_quality, remaining_budget_usd,
+            max_output_tokens,
         )
         self.audit_store.record(
             AuditEntry.create(
@@ -313,6 +334,15 @@ class GoldenBoy:
                 )
                 break
 
+            # Never start a call whose projected worst case (estimated input
+            # plus the full output budget) exceeds what is left.
+            spec = self.registry.get(plan.provider, plan.model)
+            if spec is not None and spec.estimate_cost(
+                plan.input_budget_tokens, plan.output_budget_tokens
+            ) > remaining_budget_usd:
+                stopped_reason = "STOP_BUDGET_EXHAUSTED"
+                break
+
             # Step 4: the real generation call.
             self.audit_store.record(
                 AuditEntry.create(
@@ -324,7 +354,7 @@ class GoldenBoy:
             start = time.monotonic()
             try:
                 generation_result = adapter.generate(
-                    prompt, max_output_tokens=plan.output_budget_tokens
+                    prompt, max_output_tokens=plan.output_budget_tokens, model=plan.model
                 )
             except Exception as e:  # noqa: BLE001 - a provider failure is a real, expected outcome here
                 duration = time.monotonic() - start
@@ -344,6 +374,8 @@ class GoldenBoy:
                 suggestion = suggest_escalation(
                     EscalationReason.PROVIDER_FAILURE, plan, self.registry,
                     attempt_index, max_attempts,
+                    remaining_budget_usd=remaining_budget_usd,
+                    max_output_budget_tokens=self.router_config.max_output_budget_tokens,
                 )
                 attempts[-1].escalation = suggestion
                 self.audit_store.record(
@@ -420,7 +452,9 @@ class GoldenBoy:
             truncation = evaluate_truncation(generation_result)
             reason = _escalation_reason_for(evaluation, truncation)
             suggestion = suggest_escalation(
-                reason, plan, self.registry, attempt_index, max_attempts
+                reason, plan, self.registry, attempt_index, max_attempts,
+                remaining_budget_usd=remaining_budget_usd,
+                max_output_budget_tokens=self.router_config.max_output_budget_tokens,
             )
             attempts[-1].escalation = suggestion
             self.audit_store.record(
