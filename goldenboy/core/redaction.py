@@ -24,15 +24,24 @@ from typing import Pattern, Tuple
 _SECRET_PATTERNS: Tuple[Tuple[str, Pattern], ...] = (
     ("anthropic_key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{10,}\b")),
     ("openai_key", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
+    ("openai_scoped_key", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{16,}")),
+    ("github_fine_grained_token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}")),
+    ("google_api_key", re.compile(r"\bAIza[A-Za-z0-9_-]{30,}")),
+    ("url_password", re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)")),
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
     ("aws_access_key_id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("slack_token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("bearer_token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._-]{10,}")),
     (
+        # Also matches prefixed env names (ANTHROPIC_API_KEY=...) and quoted
+        # JSON keys. The keyword must be followed by a separator (optionally
+        # after _KEY/_ID/_ACCESS_KEY), so `estimated_tokens=...` is left alone.
         "assigned_credential",
         re.compile(
-            r"(?i)\b(api[_-]?key|secret|token|password|passwd|access[_-]?key)"
-            r"\s*[:=]\s*['\"]?[A-Za-z0-9/+_.-]{6,}['\"]?"
+            r"(?i)(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_-])*"
+            r"(?:api[_-]?key|secret|token|password|passwd|access[_-]?key)"
+            r"(?:[_-](?:access[_-]?key|key|id))?"
+            r"['\"]?\s*[:=]\s*['\"]?[^\s'\",;}]{6,}['\"]?"
         ),
     ),
 )

@@ -602,8 +602,12 @@ def export_cmd(args):
 
     text = json_module.dumps(payload, indent=2)
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(text)
+        try:
+            with open(args.output, "w", encoding="utf-8") as f:
+                f.write(text)
+        except OSError as e:
+            print(f"error: could not write '{args.output}': {e}", file=sys.stderr)
+            raise SystemExit(1)
         if not args.quiet:
             print(f"Exported to {args.output}")
     else:
@@ -817,6 +821,12 @@ def spend_cmd(args):
         raise SystemExit(1)
 
 
+def _backup_note(mgr: SnapshotManager) -> str:
+    if not mgr.last_backup_sha:
+        return ""
+    return f" Overwritten changes saved; recover with: git checkout {mgr.last_backup_sha[:12]} -- ."
+
+
 def snapshot_cmd(args):
     mgr = SnapshotManager(repo_dir=args.repo_dir)
 
@@ -859,7 +869,7 @@ def snapshot_cmd(args):
             if args.rollback_on_fail:
                 try:
                     target = mgr.rollback()
-                    print(f"Rolled back to snapshot {target.id}.")
+                    print(f"Rolled back to snapshot {target.id}.{_backup_note(mgr)}")
                 except SnapshotError as e:
                     print(f"error: rollback failed: {e}", file=sys.stderr)
             raise SystemExit(1)
@@ -878,9 +888,10 @@ def snapshot_cmd(args):
             print(f"error: {e}", file=sys.stderr)
             raise SystemExit(1)
         if args.json:
-            print(json_module.dumps(restored.to_dict(), indent=2))
+            payload = {**restored.to_dict(), "backup_sha": mgr.last_backup_sha}
+            print(json_module.dumps(payload, indent=2))
         else:
-            print(f"Rolled back to snapshot {restored.id} ({restored.label}).")
+            print(f"Rolled back to snapshot {restored.id} ({restored.label}).{_backup_note(mgr)}")
 
 
 def loop_cmd(args):

@@ -28,6 +28,10 @@ How a snapshot works:
       via `git checkout <sha> -- .` -- the least destructive form (moves
       no ref, touches only the working tree).
 
+Both snapshot and pre-rollback backup commits are anchored under
+`refs/goldenboy/`, and `rollback()` records what it is about to overwrite in
+`last_backup_sha` (recover with `git checkout <sha> -- .`).
+
 Known limitation (documented, not silently glossed over): a file that
 was *untracked* (never `git add`ed) when the snapshot was taken, and a
 file *newly created* after the snapshot, are not restored/removed by
@@ -131,11 +135,26 @@ def _run_git(repo_dir: str, args: Sequence[str], check: bool = True) -> "subproc
     return result
 
 
+_REF_PREFIX = "refs/goldenboy"
+
+
 class SnapshotManager:
     def __init__(self, repo_dir: str = ".", state_dir: str = ".goldenboy", filename: str = "snapshots.jsonl"):
         self.repo_dir = repo_dir
         self.state_dir = state_dir
         self.state_file = os.path.join(state_dir, filename)
+        #: Commit holding the tracked-file state the last `rollback()` overwrote
+        #: (None if there were no uncommitted changes to lose).
+        self.last_backup_sha: Optional[str] = None
+
+    def _capture(self, kind: str, name: str) -> Optional[str]:
+        """Stash-commit the tracked changes and anchor it under
+        `refs/goldenboy/` so `git gc` cannot prune it. None if clean."""
+        sha = _run_git(self.repo_dir, ["stash", "create"]).stdout.strip()
+        if not sha:
+            return None
+        _run_git(self.repo_dir, ["update-ref", f"{_REF_PREFIX}/{kind}/{name}", sha])
+        return sha
 
     def _ensure_dir(self) -> None:
         if not os.path.exists(self.state_dir):
@@ -156,13 +175,13 @@ class SnapshotManager:
         self._ensure_repo()
         head = _run_git(self.repo_dir, ["rev-parse", "HEAD"]).stdout.strip()
 
-        stash_result = _run_git(self.repo_dir, ["stash", "create"], check=False)
-        stash_sha = stash_result.stdout.strip() or None
+        snapshot_id = f"{time.time_ns() // 1000:x}"
+        stash_sha = self._capture("snapshots", snapshot_id)
         clean = stash_sha is None
 
         snapshot = Snapshot(
             schema_version=SNAPSHOT_SCHEMA_VERSION,
-            id=f"{int(time.time() * 1000):x}",
+            id=snapshot_id,
             label=label or "(unlabeled)",
             created_at=_utcnow_iso(),
             head_sha=head,
@@ -281,5 +300,7 @@ class SnapshotManager:
         else:
             assert target.stash_sha is not None
             restore_sha = target.stash_sha
+        # Refuses (raises) rather than overwriting work it could not back up.
+        self.last_backup_sha = self._capture("backups", f"{time.time_ns() // 1000:x}")
         _run_git(self.repo_dir, ["checkout", restore_sha, "--", "."])
         return target

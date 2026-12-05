@@ -38,12 +38,15 @@ never hardcoded inline where a reviewer would have to go hunting for them
 """
 import fnmatch
 import json
+import math
 import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional
 
+from goldenboy.core.command_analysis import analyze_command
 from goldenboy.core.errors import PolicyError
 
 _ENV_PREFIX = "GOLDENBOY_POLICY_"
@@ -61,7 +64,6 @@ _DEFAULT_DENIED_COMMAND_PATTERNS: List[str] = [
     r"chmod\s+-R\s+777\s+/",
     r"\bmkfs\.",
     r">\s*/dev/sd[a-z]\b",
-    r"\bgit\s+push\s+(--force|-f)\b[^|;&]*\b(origin\s+)?(main|master)\b",
     r"\bgit\s+branch\s+-D\s+(main|master)\b",
 ]
 
@@ -79,6 +81,12 @@ _DEFAULT_PROTECTED_PATH_PATTERNS: List[str] = [
     ".env", ".env.*", "**/.env", "**/.env.*",
     "**/credentials*", "**/*secret*", "**/*.pem", "**/id_rsa*",
     "**/.ssh/**", "**/.aws/**", "**/.git/**",
+    "**/.npmrc", "**/.pypirc", "**/.netrc", "**/*.key", "**/id_ed25519*",
+]
+
+# Committed templates that match the patterns above but hold no secrets.
+_DEFAULT_PROTECTED_PATH_EXCEPTIONS: List[str] = [
+    "**/.env.example", "**/.env.sample", "**/.env.template",
 ]
 
 
@@ -146,6 +154,10 @@ class PolicyConfig:
             found in `ActionRequest.command`, cause an outright DENY.
         approval_command_patterns: Regex patterns that require approval
             (checked only if no denied pattern matched first).
+        protected_path_exceptions: Paths matching these are never treated
+            as protected.
+        builtin_command_analysis: Also run `core.command_analysis` over
+            commands (catches flag-order and wrapper variants).
         protected_path_patterns: Glob-style patterns (supporting a leading
             `**/`) that, if any `ActionRequest.file_paths` entry matches,
             cause an outright DENY.
@@ -177,6 +189,11 @@ class PolicyConfig:
     protected_path_patterns: List[str] = field(
         default_factory=lambda: list(_DEFAULT_PROTECTED_PATH_PATTERNS)
     )
+    protected_path_exceptions: List[str] = field(
+        default_factory=lambda: list(_DEFAULT_PROTECTED_PATH_EXCEPTIONS)
+    )
+    # Token-level checks (see `core.command_analysis`) on top of the regexes.
+    builtin_command_analysis: bool = True
     max_calls_per_session_per_tool: Optional[int] = 50
     session_budget_limit_percentage: Optional[float] = None
     day_budget_limit_percentage: Optional[float] = None
@@ -247,17 +264,20 @@ class PolicyConfig:
 
 
 def _path_matches(path: str, pattern: str) -> bool:
-    normalized = path.replace("\\", "/")
-    if normalized.startswith("./"):
-        normalized = normalized[2:]
+    """Case-insensitive: macOS and Windows filesystems usually are, so
+    `.ENV` there is the same file as `.env`."""
+    normalized = posixpath.normpath(path.replace("\\", "/")).lower()
+    pattern = pattern.lower()
     if pattern.startswith("**/"):
         suffix = pattern[3:]
         parts = normalized.split("/")
         return any(
-            fnmatch.fnmatch("/".join(parts[i:]), suffix) or fnmatch.fnmatch(parts[i], suffix)
+            fnmatch.fnmatchcase("/".join(parts[i:]), suffix) or fnmatch.fnmatchcase(parts[i], suffix)
             for i in range(len(parts))
         )
-    return fnmatch.fnmatch(normalized, pattern) or fnmatch.fnmatch(os.path.basename(normalized), pattern)
+    return fnmatch.fnmatchcase(normalized, pattern) or fnmatch.fnmatchcase(
+        posixpath.basename(normalized), pattern
+    )
 
 
 class PolicyEngine:
@@ -286,6 +306,27 @@ class PolicyEngine:
                 f"Tool '{request.tool}' always requires approval.",
                 matched_rule=request.tool,
             )
+        return None
+
+    def _protected_pattern(self, path: str) -> Optional[str]:
+        if any(_path_matches(path, p) for p in self.config.protected_path_exceptions):
+            return None
+        return next((p for p in self.config.protected_path_patterns if _path_matches(path, p)), None)
+
+    @staticmethod
+    def _check_input(request: ActionRequest) -> Optional[PolicyResult]:
+        """NaN compares false against every limit, so reject it (and
+        negatives) before any limit is evaluated."""
+        for name in (
+            "estimated_cost_percentage", "session_calls_for_tool",
+            "session_spent_percentage", "day_spent_percentage",
+        ):
+            value = getattr(request, name)
+            if not math.isfinite(value) or value < 0:
+                return PolicyResult(
+                    PolicyVerdict.DENY, "permission", "INVALID_REQUEST",
+                    f"{name} must be a finite number >= 0, got {value!r}.",
+                )
         return None
 
     def _check_budget(self, request: ActionRequest) -> Optional[PolicyResult]:
@@ -326,6 +367,11 @@ class PolicyEngine:
     def _check_risk(self, request: ActionRequest) -> Optional[PolicyResult]:
         if not request.command:
             return None
+        finding = (
+            analyze_command(request.command, lambda p: self._protected_pattern(p) is not None)
+            if self.config.builtin_command_analysis
+            else None
+        )
         for pattern, compiled in zip(self.config.denied_command_patterns, self._denied_command_re):
             if compiled.search(request.command):
                 return PolicyResult(
@@ -333,6 +379,11 @@ class PolicyEngine:
                     f"Command matches a denied pattern ({pattern!r}).",
                     matched_rule=pattern,
                 )
+        if finding is not None and finding.deny:
+            return PolicyResult(
+                PolicyVerdict.DENY, "risk", "DANGEROUS_COMMAND",
+                f"Command analysis: {finding.reason}.", matched_rule=finding.reason,
+            )
         for pattern, compiled in zip(self.config.approval_command_patterns, self._approval_command_re):
             if compiled.search(request.command):
                 return PolicyResult(
@@ -340,22 +391,28 @@ class PolicyEngine:
                     f"Command matches a pattern requiring approval ({pattern!r}).",
                     matched_rule=pattern,
                 )
+        if finding is not None:
+            return PolicyResult(
+                PolicyVerdict.REQUIRE_APPROVAL, "risk", "COMMAND_REQUIRES_APPROVAL",
+                f"Command analysis: {finding.reason}.", matched_rule=finding.reason,
+            )
         return None
 
     def _check_scope(self, request: ActionRequest) -> Optional[PolicyResult]:
         for path in request.file_paths:
-            for pattern in self.config.protected_path_patterns:
-                if _path_matches(path, pattern):
-                    return PolicyResult(
-                        PolicyVerdict.DENY, "scope", "PROTECTED_PATH",
-                        f"Path '{path}' matches protected pattern {pattern!r}.",
-                        matched_rule=pattern,
-                    )
+            pattern = self._protected_pattern(path)
+            if pattern is not None:
+                return PolicyResult(
+                    PolicyVerdict.DENY, "scope", "PROTECTED_PATH",
+                    f"Path '{path}' matches protected pattern {pattern!r}.",
+                    matched_rule=pattern,
+                )
         return None
 
     def evaluate(self, request: ActionRequest, task_id: Optional[str] = None) -> PolicyResult:
         result = (
-            self._check_permission(request)
+            self._check_input(request)
+            or self._check_permission(request)
             or self._check_budget(request)
             or self._check_risk(request)
             or self._check_scope(request)

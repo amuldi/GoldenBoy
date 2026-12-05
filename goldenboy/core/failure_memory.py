@@ -32,6 +32,7 @@ from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.filelock import atomic_write_json, file_lock
 from goldenboy.core.redaction import redact_secrets
 
 FAILURE_MEMORY_SCHEMA_VERSION = 1
@@ -222,16 +223,22 @@ class FailureMemoryStore:
         return result
 
     def _save(self, records: Dict[str, FailureRecord]) -> None:
-        if not os.path.exists(self.state_dir):
-            os.makedirs(self.state_dir)
         payload = {
             "schema_version": FAILURE_MEMORY_SCHEMA_VERSION,
             "records": {sig: r.to_dict() for sig, r in records.items()},
         }
-        with open(self.state_file, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
+        atomic_write_json(self.state_file, payload)
 
     def record(
+        self,
+        cause_summary: str,
+        task_type: Optional[str] = None,
+        category: Optional[FailureCategory] = None,
+    ) -> FailureRecord:
+        with file_lock(self.state_file):
+            return self._record_unlocked(cause_summary, task_type=task_type, category=category)
+
+    def _record_unlocked(
         self,
         cause_summary: str,
         task_type: Optional[str] = None,
@@ -271,6 +278,10 @@ class FailureMemoryStore:
         return records[sig]
 
     def resolve(self, signature: str, resolution: str) -> Optional[FailureRecord]:
+        with file_lock(self.state_file):
+            return self._resolve_unlocked(signature, resolution)
+
+    def _resolve_unlocked(self, signature: str, resolution: str) -> Optional[FailureRecord]:
         records = self._load()
         if signature not in records:
             return None

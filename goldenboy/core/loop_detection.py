@@ -31,6 +31,7 @@ from typing import Dict, Optional
 
 from goldenboy.core.config import GoldenBoyConfig, get_default_config
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.filelock import atomic_write_json, file_lock
 
 LOOP_STATE_SCHEMA_VERSION = 1
 
@@ -107,30 +108,28 @@ class LoopDetector:
         return result
 
     def _save(self, entries: Dict[str, LoopEntry]) -> None:
-        if not os.path.exists(self.state_dir):
-            os.makedirs(self.state_dir)
         payload = {
             "schema_version": LOOP_STATE_SCHEMA_VERSION,
             "entries": {sig: asdict(e) for sig, e in entries.items()},
         }
-        with open(self.state_file, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
+        atomic_write_json(self.state_file, payload)
 
     def record(self, tool: str, args_summary: str = "", error_summary: str = "") -> LoopCheckResult:
         """Record one attempt and return whether it has now repeated at or
         above `threshold`. Call this once per attempt, right before (or
         instead of) retrying."""
         sig = _signature(tool, args_summary, error_summary)
-        entries = self._load()
-        now = _utcnow_iso()
+        with file_lock(self.state_file):
+            entries = self._load()
+            now = _utcnow_iso()
 
-        if sig in entries:
-            entries[sig].count += 1
-            entries[sig].last_seen = now
-        else:
-            entries[sig] = LoopEntry(signature=sig, tool=tool, count=1, first_seen=now, last_seen=now)
+            if sig in entries:
+                entries[sig].count += 1
+                entries[sig].last_seen = now
+            else:
+                entries[sig] = LoopEntry(signature=sig, tool=tool, count=1, first_seen=now, last_seen=now)
 
-        self._save(entries)
+            self._save(entries)
 
         count = entries[sig].count
         should_stop = count >= self.threshold
@@ -153,5 +152,6 @@ class LoopDetector:
         return self._load()
 
     def reset(self) -> None:
-        if os.path.exists(self.state_file):
-            os.remove(self.state_file)
+        with file_lock(self.state_file):
+            if os.path.exists(self.state_file):
+                os.remove(self.state_file)

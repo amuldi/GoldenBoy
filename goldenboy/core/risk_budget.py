@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 from typing import Dict, Optional
 
 from goldenboy.core.errors import GoldenBoyError
+from goldenboy.core.filelock import atomic_write_json, file_lock
 from goldenboy.core.governance import PolicyVerdict
 
 RISK_BUDGET_SCHEMA_VERSION = 1
@@ -272,10 +273,7 @@ class RiskBudgetEngine:
             ) from e
 
     def _save(self, state: RiskBudgetState) -> None:
-        if not os.path.exists(self.state_dir):
-            os.makedirs(self.state_dir)
-        with open(self.state_file, "w", encoding="utf-8") as f:
-            json.dump(state.to_dict(), f, indent=2)
+        atomic_write_json(self.state_file, state.to_dict())
 
     def record(self, operation: str, repeat_count: int = 1) -> RiskBudgetResult:
         """Deduct `operation`'s configured weight (plus a repeat-failure
@@ -289,13 +287,14 @@ class RiskBudgetEngine:
         if repeat_count > 1:
             weight += self.config.repeat_failure_penalty * (repeat_count - 1)
 
-        state = self._load()
-        state.remaining = max(0.0, state.remaining - weight)
-        state.total_deducted += weight
-        state.operations_recorded += 1
-        state.last_operation = operation
-        state.last_updated = _utcnow_iso()
-        self._save(state)
+        with file_lock(self.state_file):
+            state = self._load()
+            state.remaining = max(0.0, state.remaining - weight)
+            state.total_deducted += weight
+            state.operations_recorded += 1
+            state.last_operation = operation
+            state.last_updated = _utcnow_iso()
+            self._save(state)
 
         if state.remaining <= self.config.deny_threshold:
             verdict = PolicyVerdict.DENY
@@ -322,5 +321,6 @@ class RiskBudgetEngine:
         return self._load()
 
     def reset(self) -> None:
-        if os.path.exists(self.state_file):
-            os.remove(self.state_file)
+        with file_lock(self.state_file):
+            if os.path.exists(self.state_file):
+                os.remove(self.state_file)

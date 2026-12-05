@@ -156,6 +156,18 @@ class ExecutionTelemetry:
                 f"got {verification_status!r}."
             )
 
+        counts = {
+            "actual_input_tokens": actual_input_tokens, "actual_output_tokens": actual_output_tokens,
+            "actual_total_tokens": actual_total_tokens, "actual_cost_usd": actual_cost_usd,
+            "estimated_cost_percentage": estimated_cost_percentage, "duration_seconds": duration_seconds,
+            "tool_calls": tool_calls, "files_touched": files_touched, "lines_added": lines_added,
+            "lines_removed": lines_removed, "tests_run": tests_run, "tests_passed": tests_passed,
+            "tests_failed": tests_failed, "retry_count": retry_count,
+        }
+        for name, value in counts.items():
+            if value is not None and not 0 <= value < float("inf"):
+                raise ValueError(f"{name} must be a finite number >= 0, got {value!r}.")
+
         effective_budget = max_budget_tokens
         if effective_budget is None:
             effective_budget = get_default_config().max_budget_tokens

@@ -26,6 +26,7 @@ top-level JSON-Schema `type` matching, not full JSON Schema (no `$ref`,
 documented as a deliberate subset, not a bug.
 """
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List
 
@@ -68,13 +69,18 @@ def _check_type(value: Any, expected: str) -> bool:
     return isinstance(value, py_type)
 
 
+# A response that is exactly one fenced code block, which models often emit.
+_FENCED_BLOCK = re.compile(r"\A\s*```(?:json)?[ \t]*\n(.*)\n```\s*\Z", re.DOTALL | re.IGNORECASE)
+
+
 def evaluate_json_schema(text: str, schema: Dict[str, Any]) -> EvaluationResult:
     """Parse `text` as JSON and run a dependency-free structural check
     against `schema`: required-field presence (schema's `required` list)
     and top-level `properties[*].type` matching. Not full JSON Schema --
     see module docstring."""
+    fenced = _FENCED_BLOCK.match(text)
     try:
-        parsed = json.loads(text)
+        parsed = json.loads(fenced.group(1) if fenced else text)
     except json.JSONDecodeError as e:
         return EvaluationResult(
             sufficient=False,
@@ -92,6 +98,14 @@ def evaluate_json_schema(text: str, schema: Dict[str, Any]) -> EvaluationResult:
                 reason=f"Parsed JSON is not an object (got {type(parsed).__name__}).",
                 evidence={"parsed": parsed, "expected_type": "object"},
             )
+
+    top_type = schema.get("type") if isinstance(schema, dict) else None
+    if isinstance(top_type, str) and not _check_type(parsed, top_type):
+        return EvaluationResult(
+            sufficient=False,
+            reason=f"Parsed JSON is {type(parsed).__name__}, expected {top_type}.",
+            evidence={"parsed": parsed, "expected_type": top_type},
+        )
 
     missing: List[str] = [field_name for field_name in required if field_name not in parsed]
     type_errors: Dict[str, str] = {}
