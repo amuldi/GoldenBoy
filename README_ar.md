@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-95%25-2ea44f?style=flat-square" alt="Coverage 95%">
+  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -32,6 +32,17 @@
   <a href="#-خارطة-الطريق">خارطة الطريق</a> &nbsp;&middot;&nbsp;
   <a href="#-المساهمة">المساهمة</a>
 </p>
+
+> **تحديث v1.2.0 (2026-12-05)**
+> - أصبح `GoldenBoy.run()` يستدعي فعليًا النموذج الذي اختاره الموجّه، ويضمن ميزانية إخراج صالحة للاستخدام (من 4,096 إلى 16,000 رمز افتراضيًا)، ولا يبدأ استدعاءً يتجاوز الميزانية المتبقية.
+> - تحديث نماذج Claude إلى `claude-opus-5-5` و`claude-sonnet-5-5` و`claude-haiku-5-5` مع فحص CI لتواريخ إيقاف النماذج.
+> - سدّ طرق الالتفاف على الأوامر الخطرة (مثل `rm -fr /` و`cat .env`)، وتوسيع إخفاء الأسرار، وقفل ملفات الحالة، وأخذ نسخة احتياطية قبل التراجع.
+> - دعم تصنيف المهام باللغة الكورية، وتقديرات تكلفة تراعي نطاق المهمة.
+> - إضافة خطّاف `PreToolUse` في Claude Code يفرض السياسة (`hooks/goldenboy_pretool_hook.py`)، ومثال الإعداد في `hooks/settings.example.json`.
+> - **تنبيه توافق:** يجب أن يقبل `generate()` في أي محوّل مخصص الوسيط `model`.
+> - التحليل الساكن وسيلة لمنع الأخطاء وليس حدًّا أمنيًا؛ شغّل الوكلاء غير الموثوقين داخل بيئة معزولة.
+>
+> التفاصيل: [الأصل بالإنجليزية](README.md#what-changed-in-v120) · [CHANGELOG](CHANGELOG.md)
 
 > هذا المستند هو ترجمة لـ[النسخة الإنجليزية](README.md). تم الإبقاء على كتل الأكواد والأوامر
 > ومخرجات CLI وJSON كما هي (بالإنجليزية) حتى يمكن نسخها وتشغيلها كما هي مباشرة. عند وجود اختلاف
@@ -695,6 +706,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 تم التحقق من Golden Boy v1.1.0، اعتبارًا من 2026-09-14، مقابل:
 
+- **v1.2.0 (2026-12-05): نجاح 686 اختبار Python، تغطية أسطر 93%** (مع الإضافتين `anthropic`/`openai`؛ وبدونهما 658 ناجحًا و4 متخطاة و90%)
 - **186 اختبار Python**، تغطية أسطر 95% (`pytest --cov`) — ارتفاعًا من 88 اختبارًا / 93% في v1.0.0
 - **14 اختبار TypeScript** (`npm test` في `sdk/typescript`)، بما في ذلك اختبارات تكامل حقيقية (غير وهمية) مقابل CLI المثبّت فعليًا
 - Ruff وmypy نظيفان (تم التحقق من mypy تحت كل من 1.19.1 و2.3.1)

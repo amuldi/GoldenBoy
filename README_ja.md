@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-95%25-2ea44f?style=flat-square" alt="Coverage 95%">
+  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -32,6 +32,17 @@
   <a href="#-ロードマップ">ロードマップ</a> &nbsp;&middot;&nbsp;
   <a href="#-コントリビュート">コントリビュート</a>
 </p>
+
+> **v1.2.0（2026-12-05）の更新**
+> - `GoldenBoy.run()` はルーターが選んだモデルを実際に呼び出し、実用的な出力トークン予算（既定 4,096〜16,000）を確保し、残り予算を超える呼び出しは開始しません。
+> - Claude モデルを `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` に更新し、モデル廃止日のチェック CI を追加しました。
+> - 危険コマンドの回避（`rm -fr /`、`cat .env` など）を遮断し、秘密情報のマスキングを拡大、状態ファイルのロック、ロールバック前の自動バックアップを追加しました。
+> - 韓国語タスクの分類に対応し、コスト見積もりに作業範囲を反映します。
+> - ポリシーを実際に強制する Claude Code の `PreToolUse` フック（`hooks/goldenboy_pretool_hook.py`）を追加しました。設定例は `hooks/settings.example.json`。
+> - **互換性の注意:** 独自アダプターの `generate()` は `model` キーワード引数を受け取る必要があります。
+> - 静的解析はミス防止の仕組みであり、セキュリティ境界ではありません。信頼できないエージェントはサンドボックスで実行してください。
+>
+> 詳細: [英語原文](README.md#what-changed-in-v120) · [CHANGELOG](CHANGELOG.md)
 
 > 本ドキュメントは[英語版](README.md)の翻訳です。コードブロック・コマンド・CLI出力・JSONは
 > そのまま(英語のまま)コピーして実行できるよう原文を維持しています。訳文と原文に相違がある場合は
@@ -706,6 +717,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 Golden Boy v1.1.0は、2026-09-14時点で以下により検証されています:
 
+- **v1.2.0(2026-12-05):Pythonテスト686件成功、行カバレッジ93%**(`anthropic`/`openai` extras導入時。未導入では658件成功・4件スキップ・90%)
 - **Pythonテスト186件**、行カバレッジ95%(`pytest --cov`)——v1.0.0時点の88件/93%から増加
 - **TypeScriptテスト14件**(`sdk/typescript`での`npm test`)、実際にインストールされたCLIに対する本物の(モックなしの)統合テストを含む
 - Ruffとmypyともにクリーン(mypyは1.19.1と2.3.1の両方で確認済み)

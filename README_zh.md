@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-95%25-2ea44f?style=flat-square" alt="Coverage 95%">
+  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -32,6 +32,17 @@
   <a href="#-路线图">路线图</a> &nbsp;&middot;&nbsp;
   <a href="#-贡献">贡献</a>
 </p>
+
+> **v1.2.0（2026-12-05）更新**
+> - `GoldenBoy.run()` 现在会真正调用路由器选中的模型，保证可用的输出令牌预算（默认 4,096–16,000），并且不会发起超出剩余预算的调用。
+> - Claude 模型更新为 `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5`，并新增模型退役日期检查 CI。
+> - 堵住危险命令绕过（如 `rm -fr /`、`cat .env`），扩大密钥脱敏范围，状态文件加锁，回滚前自动备份。
+> - 支持韩语任务分类，成本估算会考虑任务范围。
+> - 新增强制执行策略的 Claude Code `PreToolUse` 钩子（`hooks/goldenboy_pretool_hook.py`），配置示例见 `hooks/settings.example.json`。
+> - **兼容性注意：** 自定义适配器的 `generate()` 必须接受 `model` 关键字参数。
+> - 静态分析只能防止失误，并非安全边界；请在沙箱中运行不受信任的代理。
+>
+> 详情：[英文原文](README.md#what-changed-in-v120) · [CHANGELOG](CHANGELOG.md)
 
 > 本文档是[英文原版](README.md)的翻译。代码块、命令、CLI 输出和 JSON 均保持原文(英文)不变 ——
 > 这样你可以直接复制运行。如译文与原文有出入,以英文原版为准。
@@ -684,6 +695,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 截至 2026-09-14,Golden Boy v1.1.0 已通过以下验证:
 
+- **v1.2.0(2026-12-05):686 个 Python 测试通过,93% 行覆盖率**(安装 `anthropic`/`openai` extras;不安装时 658 通过、4 跳过、90%)
 - **186 个 Python 测试**,95% 行覆盖率(`pytest --cov`)——相比 v1.0.0 的 88 个测试/93% 有所提升
 - **14 个 TypeScript 测试**(`sdk/typescript` 中的 `npm test`),包含针对实际已安装 CLI 的真实(非模拟)集成测试
 - Ruff 和 mypy 均干净通过(mypy 在 1.19.1 和 2.3.1 两个版本下都验证过)

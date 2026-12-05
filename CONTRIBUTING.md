@@ -17,7 +17,7 @@ one of those adapters.
 
 ```bash
 pytest tests/            # unit tests
-ruff check goldenboy tests scripts   # lint
+ruff check goldenboy tests scripts hooks   # lint
 mypy                                 # type check
 python -m build           # packaging sanity check
 ```

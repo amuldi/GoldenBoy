@@ -116,7 +116,7 @@ injection (`;`, `|`, `` ` ``, `$(...)`) is not a risk even though the inputs ori
 own CLI arguments:
 
 - **`goldenboy.core.snapshot`** (git-based checkpoint/rollback, see `README.md`) runs `git` subcommands
-  (`rev-parse`, `stash create`, `checkout`) against `repo_dir`, and runs caller-supplied verification
+  (`rev-parse`, `stash create`, `update-ref`, `checkout`) against `repo_dir`, and runs caller-supplied verification
   commands (`goldenboy snapshot verify --check "..."`) parsed with `shlex.split` into an argv list before
   being passed to `subprocess.run` — the string is *parsed*, never executed through a shell.
 - **`goldenboy.core.benchmark`** (`scripts/benchmark.py` / `goldenboy benchmark`) shells out to the
@@ -124,6 +124,13 @@ own CLI arguments:
 
 Both are opt-in, explicit CLI features (you have to run `goldenboy snapshot`/`goldenboy benchmark`), not
 something triggered by parsing an untrusted file.
+
+## Policy enforcement limits
+
+Command and path rules (regex, glob and token analysis) guard against mistakes. They are **not** a security
+boundary: variables, aliases, generated scripts and other interpreters can evade static analysis. The
+`PreToolUse` hook (`hooks/goldenboy_pretool_hook.py`) only sees the tool calls it is registered for. Use OS
+or container sandboxing for untrusted agents.
 
 ## Telemetry
 

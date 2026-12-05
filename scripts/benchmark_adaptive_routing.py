@@ -376,13 +376,10 @@ def main() -> None:
         f.write(
             f"- Total escalations observed across both conditions: {total_escalations}. This is "
             "not a gap in the test tasks -- it is structural: `MockProvider.generate()`'s "
-            "truncation condition is `input_tokens > max_output_tokens`, and `Estimator."
-            "estimate_task()` always sizes `output_budget_tokens` as at least `1.5x` the prompt's "
-            "own token count, so `input_tokens > max_output_tokens` can never be true on a first "
-            "attempt through this path, regardless of prompt length. Escalation logic "
-            "(`suggest_escalation`) is real and unit-tested elsewhere (`tests/test_escalation.py`); "
-            "this benchmark simply never exercises it end-to-end, and says so rather than "
-            "fabricating a retry that didn't happen.\n"
+            "truncation condition is `input_tokens > max_output_tokens`, and the output budget has "
+            "a floor (`AdaptiveRouterConfig.min_output_budget_tokens`) far above these prompts' "
+            "token counts. Escalation logic (`suggest_escalation`) is unit-tested elsewhere; this "
+            "benchmark does not exercise it end-to-end.\n"
         )
         f.write(
             "- Latency numbers above are Golden Boy's own code-path overhead under MockProvider "

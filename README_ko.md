@@ -33,6 +33,17 @@
   <a href="#-기여하기">기여하기</a>
 </p>
 
+> **v1.2.0 (2026-12-05) 업데이트**
+> - `GoldenBoy.run()`이 라우터가 고른 모델을 실제로 호출하고, 출력 토큰 예산(기본 4,096~16,000)을 보장하며, 남은 예산을 넘는 호출은 시작하지 않습니다.
+> - Claude 모델을 `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5`로 교체했고, 퇴역 일정 점검 CI를 추가했습니다.
+> - 위험 명령 우회(`rm -fr /`, `cat .env` 등) 차단, 비밀값 마스킹 확대, 상태 파일 잠금, 롤백 전 자동 백업.
+> - 한국어 작업 분류 지원, 작업 범위를 반영한 비용 추정.
+> - 정책을 실제로 강제하는 Claude Code `PreToolUse` 훅(`hooks/goldenboy_pretool_hook.py`) 추가. 설정 예시는 `hooks/settings.example.json`.
+> - **호환성 주의:** 직접 만든 어댑터의 `generate()`는 `model` 키워드 인자를 받아야 합니다.
+> - 정적 분석은 실수 방지 장치이며 보안 경계가 아닙니다. 신뢰할 수 없는 에이전트는 샌드박스에서 실행하세요.
+>
+> 자세한 내용: [영어 원문](README.md#what-changed-in-v120) · [CHANGELOG](CHANGELOG.md)
+
 > 이 문서는 [영어 원문](README.md)의 번역본입니다. 코드 블록·명령어·CLI 출력·JSON은 원문 그대로(영어) 유지했습니다 — 실제로 복사해서 그대로 실행할 수 있도록 하기 위해서입니다. 번역과 원문이 다르면 영어 원문이 우선합니다.
 
 ---
@@ -733,7 +744,7 @@ Codex에서 쓰려면 `skills/goldenboy/AGENTS.codex.md`를 프로젝트에 `AGE
 
 Golden Boy v1.1.0은 2026-09-14 기준으로 다음을 통해 검증되었습니다:
 
-- **Python 테스트 554개 통과, 라인 커버리지 93%** (2026-11-08 재실행, CI 커버리지 작업과 같이 `anthropic`/`openai` extras 설치). extras 없이 돌리면 526개 통과·4개 건너뜀·89%
+- **Python 테스트 686개 통과, 라인 커버리지 93%** (v1.2.0, 2026-12-05, `anthropic`/`openai` extras 설치). extras 없이 돌리면 658개 통과·4개 건너뜀·90%
 - v1.1.0 당시: Python 테스트 186개, 95% — v1.0.0의 88개 테스트/93%에서 증가
 - **TypeScript 테스트 21개**(`sdk/typescript`에서 `npm test`, 2026-11-08 기준), 실제 설치된 CLI에 대한 실제(모킹 없는) 통합 테스트 포함
 - Ruff와 mypy 클린(mypy는 1.19.1과 2.3.1 양쪽에서 확인)

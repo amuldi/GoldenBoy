@@ -5,6 +5,41 @@ All notable changes to this project are documented in this file, using the
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
+### Fixed
+- `GoldenBoy.run()` now passes the routed model to the adapter; previously every call used the adapter's
+  configured default, so routing and escalation had no effect on what was called.
+- Output budgets have a 4,096-token floor and 16,000 cap (previously as low as a few tokens).
+- Escalation and every provider call are bounded by the remaining USD budget.
+- Model registry: replaced retired/outdated Claude entries with `claude-opus-5-5`, `claude-sonnet-5-5`,
+  `claude-haiku-5-5` (with its long-context price tier). Adapter defaults updated.
+- `evaluate_json_schema()` checks the top-level `type` and accepts a single fenced JSON block.
+- Negative/non-finite policy and telemetry numbers are rejected; `export --output` to an unwritable path
+  prints an error instead of a traceback.
+
+### Security
+- Token-level shell command analysis closes flag-order, wrapper, git-option and pipe-to-shell bypasses, and
+  flags reads of protected files. It replaces the force-push regex, which also wrongly denied branches such
+  as `feature/main-menu`. Not a sandbox.
+- Protected paths match case-insensitively; more credential files covered; template files excepted.
+- Redaction covers scoped OpenAI keys, GitHub fine-grained tokens, Google API keys, prefixed env
+  assignments, quoted JSON keys and URL passwords.
+- Risk-budget, loop and failure state use file locks and atomic writes.
+- Snapshots are anchored under `refs/goldenboy/`; rollback backs up what it overwrites; `create()` fails
+  instead of recording "clean" when git cannot capture the tree.
+
+### Added
+- Enforcing `PreToolUse` hook (`hooks/goldenboy_pretool_hook.py`).
+- Korean task classification and complexity signals; labeled evaluation sets and `scripts/eval_classifier.py`.
+- `TaskEstimate.scope_tokens`; `GoldenBoy.run(max_output_tokens=...)`; model lifecycle check and weekly CI job.
+
+### Changed
+- **Breaking for custom adapters:** `ProviderAdapter.generate()` takes `model: Optional[str] = None`.
+- Estimates for tasks with scope signals are higher; the words "test(s)" no longer pull every test file into
+  the relevant-context estimate.
+- `goldenboy/cli.py` split into the `goldenboy/cli/` package.
+
 ### Codex instruction file (2026-11-08)
 
 #### Added

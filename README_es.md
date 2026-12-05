@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://github.com/amuldi/GoldenBoy/actions/workflows/ci.yml/badge.svg" alt="CI status">
   <img src="https://img.shields.io/badge/python-3.9--3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9–3.13">
-  <img src="https://img.shields.io/badge/coverage-95%25-2ea44f?style=flat-square" alt="Coverage 95%">
+  <img src="https://img.shields.io/badge/coverage-93%25-2ea44f?style=flat-square" alt="Coverage 93%">
   <img src="https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square" alt="Zero required dependencies">
   <img src="https://img.shields.io/badge/TypeScript_SDK-node_%3E%3D18-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript SDK, Node >= 18">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license"></a>
@@ -32,6 +32,17 @@
   <a href="#-hoja-de-ruta">Hoja de ruta</a> &nbsp;&middot;&nbsp;
   <a href="#-contribuir">Contribuir</a>
 </p>
+
+> **Actualización v1.2.0 (2026-12-05)**
+> - `GoldenBoy.run()` ahora llama al modelo elegido por el enrutador, garantiza un presupuesto de salida utilizable (4.096–16.000 tokens por defecto) y no inicia llamadas que superen el presupuesto restante.
+> - Modelos Claude actualizados a `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5`, con una comprobación CI de fechas de retirada.
+> - Se cierran evasiones de comandos peligrosos (`rm -fr /`, `cat .env`), se amplía el enmascarado de secretos, se bloquean los archivos de estado y se hace copia de seguridad antes del rollback.
+> - Clasificación de tareas en coreano y estimaciones que tienen en cuenta el alcance.
+> - Nuevo hook `PreToolUse` de Claude Code que aplica la política (`hooks/goldenboy_pretool_hook.py`); ejemplo en `hooks/settings.example.json`.
+> - **Compatibilidad:** el `generate()` de un adaptador propio debe aceptar el argumento `model`.
+> - El análisis estático previene errores, pero no es una barrera de seguridad; ejecuta agentes no confiables en un sandbox.
+>
+> Detalles: [original en inglés](README.md#what-changed-in-v120) · [CHANGELOG](CHANGELOG.md)
 
 > Este documento es una traducción del [README en inglés](README.md). Los bloques de código, comandos,
 > salidas de la CLI y JSON se mantienen en el original (inglés) para que puedas copiarlos y ejecutarlos
@@ -709,6 +720,7 @@ stack trace.
 
 Golden Boy v1.1.0 está validado, a fecha de 2026-09-14, contra:
 
+- **v1.2.0 (2026-12-05): 686 pruebas en Python superadas, 93% de cobertura de línea** (con los extras `anthropic`/`openai`; sin ellos, 658 superadas, 4 omitidas, 90%)
 - **186 pruebas en Python**, 95% de cobertura de línea (`pytest --cov`) — frente a 88 pruebas / 93% en v1.0.0
 - **14 pruebas en TypeScript** (`npm test` en `sdk/typescript`), incluyendo pruebas de integración reales (no simuladas) contra la CLI realmente instalada
 - Ruff y mypy limpios (mypy verificado tanto bajo 1.19.1 como 2.3.1)

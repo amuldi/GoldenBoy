@@ -36,7 +36,13 @@
   <a href="#roadmap">Roadmap</a>
 </p>
 
-> **Latest update (2026-10-02):** an **Adaptive LLM Execution Layer** — a real, priced **Model Registry**,
+> **Latest update (v1.2.0, 2026-12-05):** fixes and hardening. `GoldenBoy.run()` now calls the model the
+> router picked, sends a usable output budget, and never starts a call the remaining budget cannot cover;
+> the model registry moved to current Claude models; command/path policy, secret redaction, state files and
+> snapshot rollback were hardened; Korean tasks are recognized; and a new `PreToolUse` hook **enforces**
+> policy inside Claude Code. See [What changed in v1.2.0](#what-changed-in-v120).
+>
+> **Prior update (2026-10-02):** an **Adaptive LLM Execution Layer** — a real, priced **Model Registry**,
 > an **Adaptive Model Router** (3 strategies), deterministic **token optimization** and **result
 > evaluation**, pure **escalation** suggestions, and a new `GoldenBoy` facade class/`plan-route` CLI command
 > composing them into one explicit, bounded, audited run. See [Adaptive LLM Execution Layer](#adaptive-llm-execution-layer)
@@ -55,6 +61,31 @@
 > **checkpoint/rollback**, **loop detection**, and **failure memory**. See
 > [Design Inspiration](#design-inspiration) for what this does and does not borrow from autonomous-agent
 > runtime research.
+
+---
+
+## What changed in v1.2.0
+
+An end-to-end review reproduced these problems; each is now covered by a regression test.
+
+| Area | Before | After |
+|---|---|---|
+| Routing | `GoldenBoy.run()` always called the adapter's default model | The routed (and escalated) model is passed to `generate(model=...)` |
+| Output budget | A short prompt was sent `max_tokens=8` | 4,096 floor, 16,000 cap (configurable), or `run(max_output_tokens=...)` |
+| Budget | Escalation could start a call that cost more than what was left | Projected worst case is checked before every call |
+| Models | Defaults pointed at retired Claude models | `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5`, plus a weekly [lifecycle check](.github/workflows/model-lifecycle.yml) |
+| Command policy | `rm -fr /`, `git -C . push -f origin main`, `cat .env` were allowed | Token-level command analysis; case-insensitive protected paths |
+| Redaction | `sk-proj-…`, `github_pat_…`, `FOO_API_KEY=…`, JSON keys and URL passwords leaked into logs | Masked |
+| Concurrency | Parallel `risk record` calls lost updates | File locks and atomic writes |
+| Rollback | Overwrote later edits with no way back; snapshots could be garbage-collected | Backup taken first; both anchored under `refs/goldenboy/` |
+| Korean | Tasks classified as `unknown` | Classified, with complexity signals |
+| Estimates | A typo fix and a system-wide migration both estimated 5% | Scope signals add to the estimate |
+| Enforcement | Only an advisory prompt hook | [`PreToolUse` hook](#claude-code-hooks-optional) that denies or asks |
+
+**Upgrading:** a custom `ProviderAdapter.generate()` must accept a `model: Optional[str] = None` keyword;
+`GoldenBoy(...)` rejects adapters that do not. `goldenboy/cli.py` is now the `goldenboy/cli/` package
+(the `goldenboy` command and `python -m goldenboy.cli` are unchanged). If your `.goldenboy/policy.json`
+replaces the pattern lists, token-level analysis still applies unless you set `"builtin_command_analysis": false`.
 
 ---
 
@@ -122,16 +153,6 @@ Every row above is an independently usable Python class *and* a `goldenboy` CLI 
 
 ## Adaptive LLM Execution Layer
 
-> **Latest update (2026-10-02):** a real, priced **Model Registry** (5 real Anthropic/OpenAI models,
-> published pricing and context windows — not placeholders), an **Adaptive Model Router** that picks a
-> model under a real USD budget with 3 real strategies, deterministic **token optimization** (dedup,
-> priority truncation, output-budget sizing, truncation detection), deterministic **result evaluation**
-> (schema/fields/truncation/exit-status), pure **escalation suggestions**, and a new `GoldenBoy` facade
-> class that composes all of the above into one explicit, audited, bounded retry loop. See
-> [CHANGELOG.md](CHANGELOG.md) for the itemized change list and
-> [benchmarks/results/2026-10-02-adaptive-routing.md](benchmarks/results/2026-10-02-adaptive-routing.md)
-> for real measured numbers.
-
 Like every other row in [Core Concepts](#core-concepts), these are narrow, independently usable building
 blocks — not a hidden pipeline. The only place a retry loop is allowed to live in this codebase is inside
 `GoldenBoy.run()` itself (a plain, bounded `for` loop, documented in that module's docstring); every piece
@@ -154,11 +175,15 @@ short, conservative list rather than an exhaustive or guessed one. Today that's:
 
 | Provider | Model | Context window | Max output | Input $/1K | Output $/1K | Quality class |
 |---|---|---|---|---|---|---|
-| anthropic | claude-opus-4-1 | 200,000 | 32,000 | $0.015 | $0.075 | frontier |
-| anthropic | claude-sonnet-4-5 | 200,000 | 64,000 | $0.003 | $0.015 | balanced |
-| anthropic | claude-haiku-4-5 | 200,000 | 64,000 | $0.001 | $0.005 | fast |
+| anthropic | claude-opus-5-5 | 1,000,000 | 128,000 | $0.004 | $0.02 | frontier |
+| anthropic | claude-sonnet-5-5 | 1,000,000 | 128,000 | $0.002 | $0.01 | balanced |
+| anthropic | claude-haiku-5-5 | 1,000,000 | 128,000 | $0.0001 (≤100K input) / $0.0005 | $0.0005 / $0.0025 | fast |
 | openai | gpt-4o | 128,000 | 16,384 | $0.0025 | $0.01 | balanced |
 | openai | gpt-4o-mini | 128,000 | 16,384 | $0.00015 | $0.0006 | fast |
+
+Anthropic rows were checked against the published model pages on 2026-12-05; the OpenAI rows were not
+re-verified in v1.2.0. Retirement dates live in `goldenboy.core.model_lifecycle`, and
+`scripts/check_model_lifecycle.py` fails when one comes within 90 days.
 
 A model missing a confidently-known figure is left out entirely rather than populated with a guess (see
 `model_registry.py`'s module docstring). Add or override entries via `.goldenboy/models.json` (same
@@ -182,6 +207,10 @@ CLI):
 The returned `RoutingPlan` always carries `provider`/`model` (both `None`, honestly, if nothing qualifies),
 a human-readable `reasoning` string, the real estimated cost, and a `fallback_chain` of every other
 qualifying model — real registry entries, never invented ones.
+
+The output budget sent to a provider is the estimate clamped to `min_output_budget_tokens` (4,096) and
+`max_output_budget_tokens` (16,000), both settable in `.goldenboy/adaptive_router.json`. The cap keeps
+non-streaming calls within SDK request-time limits.
 
 ### Token Optimization
 
@@ -209,7 +238,9 @@ ones are relevant to its own task. LLM-as-judge evaluation is deliberately not b
 (`INCREASE_OUTPUT_BUDGET`, `ESCALATE_MODEL`, `FALLBACK_PROVIDER`, `STOP_BUDGET_EXHAUSTED`, or
 `STOP_MAX_ATTEMPTS`) — it never executes anything, never loops, and never calls a provider itself. The one
 non-negotiable safety invariant (no infinite retry) is enforced inside this pure function: once
-`attempt_count >= max_attempts` it always returns `STOP_MAX_ATTEMPTS`, regardless of reason.
+`attempt_count >= max_attempts` it always returns `STOP_MAX_ATTEMPTS`, regardless of reason. Given
+`remaining_budget_usd`, it also never suggests a step whose projected cost exceeds it. The projection uses
+the estimated input size, so treat the budget as a close bound rather than a billing guarantee.
 
 ### The `GoldenBoy` facade
 
@@ -264,11 +295,11 @@ $ goldenboy plan-route "Implement a rate limiter for the checkout API, including
 --- Golden Boy Adaptive Routing Plan: 'Implement a rate limiter for the checkout API, including tests' ---
 Task type:    implementation (complexity: MEDIUM)
 Strategy:     cost_first
-Model:        openai:gpt-4o-mini
+Model:        anthropic:claude-haiku-5-5
 Fits budget:  True
-Token budget: 12 input / 28 output
-Est. cost:    $0.000019
-Fallbacks:    anthropic:claude-haiku-4-5 -> openai:gpt-4o -> anthropic:claude-sonnet-4-5 -> anthropic:claude-opus-4-1
+Token budget: 12 input / 4096 output
+Est. cost:    $0.002049
+Fallbacks:    openai:gpt-4o-mini -> anthropic:claude-sonnet-5-5 -> openai:gpt-4o -> anthropic:claude-opus-5-5
 Reason:       cost_first: cheapest model meeting required capabilities and minimum quality 'fast' under $0.5000 budget.
 ```
 
@@ -280,25 +311,25 @@ Both exist and neither replaces the other.
 ### Benchmark: adaptive routing vs. a pinned frontier model
 
 `scripts/benchmark_adaptive_routing.py` ran 6 tasks across 3 complexity tiers (simple/medium/complex) × 2
-task-type categories, comparing a baseline pinned to `anthropic:claude-opus-4-1` against the real
-`"adaptive"` strategy routing freely between `anthropic:claude-haiku-4-5` and `openai:gpt-4o`. Full results,
+task-type categories, comparing a baseline pinned to `anthropic:claude-opus-5-5` against the real
+`"adaptive"` strategy routing freely between `anthropic:claude-haiku-5-5` and `openai:gpt-4o`. Full results,
 including the method and every per-task row:
-[benchmarks/results/2026-10-02-adaptive-routing.md](benchmarks/results/2026-10-02-adaptive-routing.md).
+[benchmarks/results/2026-12-05-adaptive-routing.md](benchmarks/results/2026-12-05-adaptive-routing.md)
+(the [2026-10-02 run](benchmarks/results/2026-10-02-adaptive-routing.md) used since-retired models).
 
-- **86.2% lower total projected cost** under adaptive ($0.040836 vs. $0.296640 across all 6 tasks) — a real
-  function of `ModelRegistry`'s real published per-1K pricing applied to real (mocked) token counts.
+- **48.8% lower total projected cost** under adaptive ($0.040534 vs. $0.079104 across all 6 tasks) — a real
+  function of `ModelRegistry`'s published per-1K pricing applied to real (mocked) token counts.
 - **Honest caveat, stated plainly, not dropped:** this benchmark ran with no real API keys present, so
   *every* generation call (both conditions) went through `MockProvider`, whose output text/length does not
   vary by which model is configured. The cost delta above is real pricing × real routing-decision logic ×
   identical token counts — it demonstrates real complexity-driven model selection (adaptive picked
-  haiku/gpt-4o for simple/medium tasks and escalated to gpt-4o for complex ones), **not** a measured
+  haiku for simple/medium tasks and gpt-4o for complex ones), **not** a measured
   quality-for-cost tradeoff, since output quality was never (and could not be) measured under a mock
   provider.
-- **Escalation did not fire in this run** — not a gap in the test tasks, but structural: `Estimator`
-  always sizes `output_budget_tokens` at least `1.5x` the prompt's own token count, so
-  `MockProvider.generate()`'s truncation condition (`input_tokens > max_output_tokens`) can never be true on
-  a first attempt. `suggest_escalation()` itself is real and unit-tested (`tests/test_escalation.py`); this
-  benchmark simply never exercises it end-to-end, stated here rather than glossed over.
+- **Escalation did not fire in this run** — structural, not luck: the output budget has a 4,096-token floor,
+  so `MockProvider`'s truncation condition is never met by these short prompts. `suggest_escalation()` is
+  unit-tested (`tests/test_escalation.py`, `tests/test_facade_regressions.py`); this benchmark does not
+  exercise it end-to-end.
 
 ---
 
@@ -418,13 +449,14 @@ Four checks, always in this order, first non-`ALLOW` wins — `goldenboy.core.go
 $ goldenboy policy bash --command "git push --force origin main" --estimated-cost-percentage 5
 Verdict: DENY
 Check:   risk
-Reason:  Command matches a denied pattern ('\bgit\s+push\s+(--force|-f)\b[^|;&]*\b(origin\s+)?(main|master)\b').
-Matched: \bgit\s+push\s+(--force|-f)\b[^|;&]*\b(origin\s+)?(main|master)\b
+Reason:  Command analysis: force-push to or deletion of a protected branch. (DANGEROUS_COMMAND)
+Matched: force-push to or deletion of a protected branch
 
 $ goldenboy policy bash --command "sudo systemctl restart app"
 Verdict: REQUIRE_APPROVAL
 Check:   risk
-Reason:  Command matches a pattern requiring approval ('\bsudo\b').
+Reason:  Command matches a pattern requiring approval ('\bsudo\b'). (COMMAND_REQUIRES_APPROVAL)
+Matched: \bsudo\b
 ```
 
 `goldenboy policy` exits `0` on `ALLOW`, `1` on `DENY`, `2` on `REQUIRE_APPROVAL` — a calling script or agent
@@ -435,7 +467,15 @@ defaults → file → env-var cascade `GoldenBoyConfig` already uses — see [Co
 
 Protected paths are denied by default (`.env`, `**/credentials*`, `**/*.pem`, `**/id_rsa*`, `**/.ssh/**`,
 `**/.aws/**`, `**/.git/**`, …) — editing those requires an explicit policy override, not an agent's own
-judgment call. See [Agent Safety](#agent-safety).
+judgment call. See [Agent Safety](#agent-safety). Matching ignores case, and committed templates such as
+`.env.example` are excepted (`protected_path_exceptions`).
+
+Besides the regex lists, commands are tokenized (`goldenboy.core.command_analysis`), so flag order
+(`rm -fr /`), wrappers (`sudo`, `bash -c`), git global options (`git -C . push -f origin main`), downloads
+piped into a shell, and reads of protected files (`cat .env`) are caught.
+
+> **This is a guard against mistakes, not a security boundary.** Variables, aliases, generated scripts and
+> other interpreters can get past static analysis. Run untrusted agents in a sandbox.
 
 ---
 
@@ -560,7 +600,9 @@ Rolled back to snapshot 1a0b4572834.
 working tree, not the index, not the stash list (it's git's plumbing form, not `git stash push`). `verify()`
 runs whatever typecheck/test/build commands you give it, in order, stopping at the first failure — Golden
 Boy has no opinion on what "test" means for your project. `rollback()` restores tracked-file content via
-`git checkout <sha> -- .`, the least destructive form (moves no ref, touches only the working tree).
+`git checkout <sha> -- .` (touches only tracked files). Before overwriting, it saves your uncommitted
+tracked changes and prints the command that restores them. Snapshot and backup commits are anchored under
+`refs/goldenboy/`, so `git gc` cannot prune them.
 
 **Known limitation, stated plainly:** a file that was *untracked* at snapshot time, or created *after* it,
 is not restored or removed by rollback — only tracked-file content is covered. See
@@ -824,12 +866,19 @@ goldenboy doctor                                               # environment, co
 
 ---
 
-## Claude Code hook (optional)
+## Claude Code hooks (optional)
 
-`hooks/goldenboy_hook.py` is a `UserPromptSubmit` hook that runs `goldenboy analyze` on task-sized prompts and
-adds the task type, complexity and estimated cost to the model's context automatically. It is advisory and
-fail-open (any error means no output, never a blocked prompt). Copy `hooks/settings.example.json` into your
-Claude Code `settings.json` and replace the path with the absolute path to the script.
+Copy the entries you want from `hooks/settings.example.json` into your Claude Code `settings.json` and
+replace the paths with absolute paths.
+
+| Hook | Event | Behavior |
+|---|---|---|
+| `hooks/goldenboy_hook.py` | `UserPromptSubmit` | **Advisory.** Adds task type, complexity and estimated cost to context on task-sized prompts. Fail-open: any error means no output. |
+| `hooks/goldenboy_pretool_hook.py` | `PreToolUse` | **Enforcing.** Runs `Bash`/`Read`/`Write`/`Edit`/`NotebookEdit`/`Grep` calls through the Policy Engine: `DENY` blocks, `REQUIRE_APPROVAL` asks you, `ALLOW` leaves Claude Code's normal permission flow in place (it never auto-approves). Asks if the policy cannot be evaluated. |
+
+Policy comes from `<project>/.goldenboy/policy.json` if present; blocked and approval-required calls are
+logged to `<project>/.goldenboy/audit.jsonl`. The `PreToolUse` hook is tested against the documented
+input/output format, but has not been exercised in a live Claude Code session.
 
 ## CLI Usage
 
@@ -899,9 +948,11 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/*.j
 | Field | Default |
 |---|---|
 | `denied_tools` / `approval_required_tools` | `[]` / `[]` |
-| `denied_command_patterns` | `rm -rf /`, fork bombs, `DROP TABLE`/`DATABASE`, `chmod -R 777 /`, `git push --force` to `main`/`master`, `git branch -D main/master`, … |
+| `denied_command_patterns` | `rm -rf /`, fork bombs, `DROP TABLE`/`DATABASE`, `chmod -R 777 /`, `git branch -D main/master`, … (plus token-level analysis, which denies force-pushing or deleting `main`/`master`) |
 | `approval_command_patterns` | `git push`, `git reset --hard`, `git clean -f`, `npm publish`, `sudo`, `pip install --upgrade`, `curl \| sh`, … |
-| `protected_path_patterns` | `.env*`, `**/credentials*`, `**/*secret*`, `**/*.pem`, `**/id_rsa*`, `**/.ssh/**`, `**/.aws/**`, `**/.git/**` |
+| `protected_path_patterns` | `.env*`, `**/credentials*`, `**/*secret*`, `**/*.pem`, `**/*.key`, `**/id_rsa*`, `**/id_ed25519*`, `**/.npmrc`, `**/.pypirc`, `**/.netrc`, `**/.ssh/**`, `**/.aws/**`, `**/.git/**` |
+| `protected_path_exceptions` | `**/.env.example`, `**/.env.sample`, `**/.env.template` |
+| `builtin_command_analysis` | `true` |
 | `max_calls_per_session_per_tool` | `50` |
 | `session_budget_limit_percentage` / `day_budget_limit_percentage` | `None` (disabled) |
 | `max_single_action_cost_percentage` | `40.0` |
@@ -1036,7 +1087,7 @@ precisely to keep a human in that loop, not to simulate one.
 ```
 goldenboy/
 ├── __init__.py              # small, deliberate public API
-├── cli.py                    # 22 subcommands — see CLI Usage above
+├── cli/                      # 23 subcommands — see CLI Usage above
 ├── protocol.py                 # the Golden Boy Protocol -- GoldenBoyDecision schema + validation
 ├── integration.py               # budget_aware_execution decorator + history recording
 ├── adapters/
@@ -1061,6 +1112,9 @@ goldenboy/
 │   ├── calibration.py                            # estimated-vs-actual MAE/RMSE/bias
 │   ├── policies.py                                # baseline policies + GoldenBoyPolicy, for replay
 │   ├── governance.py            # Policy Engine (ALLOW/DENY/REQUIRE_APPROVAL)
+│   ├── command_analysis.py      # token-level shell command checks
+│   ├── filelock.py              # cross-process locks + atomic JSON writes
+│   ├── model_lifecycle.py       # recorded model retirement dates
 │   ├── spending.py               # session/day token-spend ledger
 │   ├── router.py                  # Model Router (complexity + risk → tier)
 │   ├── audit.py                    # Audit Log + EventType vocabulary + AuditStore.trace()
@@ -1096,7 +1150,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 
 pytest --cov=goldenboy --cov-report=term-missing
-ruff check goldenboy tests scripts run_tests.py
+ruff check goldenboy tests scripts hooks run_tests.py
 mypy
 python -m build
 ```
@@ -1113,13 +1167,16 @@ npm run typecheck && npm run build && npm test
 
 ## Testing
 
-- **554 Python tests passing, 93% line coverage** (re-run 2026-11-08 with the `anthropic`/`openai` extras installed,
-  same as the CI coverage job). Without those extras: 526 passed, 4 skipped, 89%.
+- **686 Python tests passing, 93% line coverage** (v1.2.0, 2026-12-05, with the `anthropic`/`openai` extras
+  installed, same as the CI coverage job). Without those extras: 658 passed, 4 skipped, 90%.
+- Classifier accuracy on small hand-labeled sets (`python scripts/eval_classifier.py`): dev 36/36, holdout
+  24/24, half English and half Korean (Korean was 0/18 and 0/12 before v1.2.0). The same author wrote both
+  sets and the keywords, so treat these as regression checks, **not** real-world accuracy.
 - At the risk-budget update: 448 tests / 93% — up from 403 tests / 94% before that update; 45
   new tests cover `goldenboy.core.risk_budget` (new module), failure classification, and execution trace
   (`tests/test_risk_budget.py`, plus additions to `test_failure_memory.py`, `test_audit.py`,
   `test_cli_governance.py`, `test_public_api.py`, `test_benchmark.py`).
-- **21 TypeScript tests** (`sdk/typescript`, unaffected by this update), including real integration tests
+- **21 TypeScript tests** (`sdk/typescript`), including real integration tests
   against the actual installed CLI — re-run and confirmed passing against this update's built wheel.
 - Ruff and mypy clean; `python -m build` produces an installable wheel whose every CLI command (old and
   new) was exercised end-to-end against a fresh virtual environment.
@@ -1261,14 +1318,14 @@ with Codex, copy `skills/goldenboy/AGENTS.codex.md` into your project as `AGENTS
 
 ## Limitations
 
-- Cost estimates are heuristic (prompt length + a bounded, keyword-matched scan of relevant repo files +
-  an expected-output multiplier) — not billing guarantees.
+- Cost estimates are heuristic (prompt length, keyword-matched repo files, an output multiplier and a
+  scope term) with uncalibrated constants — not billing guarantees. Their error against real usage has not
+  been measured; that needs accumulated `goldenboy report` telemetry.
 - `TaskClassifier`/complexity scoring are deterministic keyword matchers, not trained models; a confidence
   score reflects match strength, not a calibrated probability.
-- The Policy Engine's command/path rules are regex- and glob-based, not semantic — a command that achieves
-  the same destructive effect through different wording can evade a specific pattern; the default rule set
-  is a reasonable starting point, not an exhaustive one, and is meant to be extended via
-  `.goldenboy/policy.json` for your own environment.
+- The Policy Engine's command/path rules are static (regex, glob and token analysis), not a sandbox — a
+  command can always be written to get past them. Extend them via `.goldenboy/policy.json`, and isolate
+  agents you do not trust.
 - `goldenboy.core.snapshot` rollback does not restore/remove files that were untracked at snapshot time or
   created after it — only tracked-file content is covered (see [Checkpoint & Recovery](#checkpoint--recovery)).
 - Loop detection and failure memory are per-machine, local state (`.goldenboy/`) — they don't share
@@ -1297,13 +1354,11 @@ with Codex, copy `skills/goldenboy/AGENTS.codex.md` into your project as `AGENTS
   least 10 real events/telemetry records exist locally — unchanged by this update.
 - Golden Boy does not replace the calling agent's own judgment or a human reviewer's — `REQUIRE_APPROVAL`
   exists to keep a human in the loop for consequential actions, not to simulate one.
-- `ModelRegistry`'s defaults are a deliberately short, conservative list (5 models: 3 Anthropic, 2 OpenAI) —
-  only entries with confidently-known published pricing/context-window figures; it will go stale as
-  providers ship new models/prices, and extending it is a caller responsibility via
-  `.goldenboy/models.json`, not something this project keeps continuously up to date for you.
-  `ProviderAdapter.generate()` also binds one adapter instance to one configured model — true per-model
-  escalation within a single provider (e.g. one `AnthropicAdapter` instance serving multiple Claude models)
-  would need a different adapter-instantiation model than exists today.
+- `ModelRegistry`'s defaults are a deliberately short list (3 Anthropic, 2 OpenAI) maintained by hand. The
+  lifecycle check only watches dates already recorded; it does not discover new deprecations, and OpenAI
+  models are not covered. Extend or correct entries via `.goldenboy/models.json`.
+- Adapters call providers without streaming, which is why output budgets are capped (16,000 by default).
+  v1.2.0's provider-call changes are verified with fake clients, not with live API calls.
 - The Stage 5 adaptive-routing benchmark (see [Adaptive LLM Execution Layer](#adaptive-llm-execution-layer))
   ran entirely under `MockProvider` (no API keys were available in that environment) — its cost numbers are
   real pricing × real token counts, but it demonstrates routing/pricing behavior, not a measured
@@ -1320,7 +1375,11 @@ with Codex, copy `skills/goldenboy/AGENTS.codex.md` into your project as `AGENTS
 
 ## Roadmap
 
-**Shipped, tested, real (this update, 2026-10-02):** real, priced Model Registry
+**Shipped in v1.2.0 (2026-12-05):** routed-model/budget fixes · current Claude models + lifecycle check ·
+token-level command analysis · broader redaction · locked state files · safer rollback · Korean task
+recognition · enforcing `PreToolUse` hook · CLI split into a package.
+
+**Shipped, tested, real (prior update, 2026-10-02):** real, priced Model Registry
 (`goldenboy.core.model_registry`) · Adaptive Model Router with 3 strategies (`goldenboy.core.adaptive_router`,
 `goldenboy plan-route`) · token optimization (`goldenboy.core.token_optimizer`) · deterministic result
 evaluation (`goldenboy.core.result_evaluator`) · pure escalation suggestions (`goldenboy.core.escalation`) ·
