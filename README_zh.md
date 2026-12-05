@@ -695,7 +695,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 截至 2026-09-14,Golden Boy v1.1.0 已通过以下验证:
 
-- **v1.2.1(2026-12-05):725 个 Python 测试通过,92% 行覆盖率**(安装 `anthropic`/`openai` extras;不安装时 697 通过、4 跳过、90%)
+- **v1.2.1(2026-12-05):728 个 Python 测试通过,92% 行覆盖率**(安装 `anthropic`/`openai` extras;不安装时 697 通过、7 跳过、89%)
 - **186 个 Python 测试**,95% 行覆盖率(`pytest --cov`)——相比 v1.0.0 的 88 个测试/93% 有所提升
 - **14 个 TypeScript 测试**(`sdk/typescript` 中的 `npm test`),包含针对实际已安装 CLI 的真实(非模拟)集成测试
 - Ruff 和 mypy 均干净通过(mypy 在 1.19.1 和 2.3.1 两个版本下都验证过)

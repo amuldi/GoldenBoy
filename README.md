@@ -1169,8 +1169,8 @@ npm run typecheck && npm run build && npm test
 
 ## Testing
 
-- **725 Python tests passing, 92% line coverage** (v1.2.1, 2026-12-05, with the `anthropic`/`openai` extras
-  installed, same as the CI coverage job). Without those extras: 697 passed, 4 skipped, 90%.
+- **728 Python tests passing, 92% line coverage** (v1.2.1, 2026-12-05, with the `anthropic`/`openai` extras
+  installed, same as the CI coverage job). Without those extras: 697 passed, 7 skipped, 89%.
 - Classifier accuracy on small hand-labeled sets (`python scripts/eval_classifier.py`): dev 36/36, holdout
   24/24, half English and half Korean (Korean was 0/18 and 0/12 before v1.2.0). The same author wrote both
   sets and the keywords, so treat these as regression checks, **not** real-world accuracy.

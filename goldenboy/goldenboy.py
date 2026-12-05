@@ -165,7 +165,8 @@ class GoldenBoy:
                 raise GoldenBoyRunError(
                     f"Adapter for '{provider}' has a generate() without a `model` keyword argument, "
                     "and its `model` attribute is not a registered model, so the routed model could "
-                    "not be honored. Add `model: Optional[str] = None` to generate()."
+                    "not be honored. Add `model: Optional[str] = None` to generate(), or register "
+                    f"{own_model!r} with its pricing in .goldenboy/models.json."
                 )
             self._pinned[provider] = own_model
             logger.warning(

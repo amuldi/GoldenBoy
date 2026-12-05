@@ -717,7 +717,7 @@ explicit constructor arg  >  GOLDENBOY_* environment variable  >  .goldenboy/con
 
 Golden Boy v1.1.0は、2026-09-14時点で以下により検証されています:
 
-- **v1.2.1(2026-12-05):Pythonテスト725件成功、行カバレッジ92%**(`anthropic`/`openai` extras導入時。未導入では697件成功・4件スキップ・90%)
+- **v1.2.1(2026-12-05):Pythonテスト728件成功、行カバレッジ92%**(`anthropic`/`openai` extras導入時。未導入では697件成功・7件スキップ・89%)
 - **Pythonテスト186件**、行カバレッジ95%(`pytest --cov`)——v1.0.0時点の88件/93%から増加
 - **TypeScriptテスト14件**(`sdk/typescript`での`npm test`)、実際にインストールされたCLIに対する本物の(モックなしの)統合テストを含む
 - Ruffとmypyともにクリーン(mypyは1.19.1と2.3.1の両方で確認済み)

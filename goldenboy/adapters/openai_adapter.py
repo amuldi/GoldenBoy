@@ -1,7 +1,7 @@
 import logging
 import os
 import time
-from typing import Callable, Optional
+from typing import Any, Callable, Dict, Optional
 
 from openai import OpenAI
 
@@ -20,6 +20,14 @@ _PROBE_MODEL = "gpt-4o-mini"
 # cut off before the model naturally finished, as opposed to finishing
 # normally ("stop") or pausing for tool calls ("tool_calls").
 _TRUNCATED_FINISH_REASONS = {"length"}
+
+
+_REJECTION_WORDS = ("unsupported", "unexpected", "unrecognized", "unknown", "not permitted", "extra")
+
+
+def _rejects_parameter(error: Exception, name: str) -> bool:
+    message = str(error).lower()
+    return name in message and any(word in message for word in _REJECTION_WORDS)
 
 
 class OpenAIAdapter(ProviderAdapter):
@@ -98,10 +106,8 @@ class OpenAIAdapter(ProviderAdapter):
         every budget check.
         """
         try:
-            response = self.client.chat.completions.with_raw_response.create(
-                model=_PROBE_MODEL,
-                messages=[{"role": "user", "content": "ping"}],
-                max_tokens=1,
+            response = self._create_completion(
+                self.client.chat.completions.with_raw_response.create, _PROBE_MODEL, "ping", 1
             )
             return self._update_limits_from_headers(response.headers)
         except Exception as e:
@@ -142,6 +148,19 @@ class OpenAIAdapter(ProviderAdapter):
             **kwargs,
         )
 
+    def _create_completion(self, create: Callable[..., Any], model: str, prompt: str, limit: int):
+        """Newer OpenAI models require `max_completion_tokens`; some older SDKs
+        and OpenAI-compatible servers only know `max_tokens`. Send the former
+        and retry once with the latter if the parameter itself is rejected (a
+        rejected request generates nothing, so the retry is not billed twice)."""
+        request: Dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": prompt}]}
+        try:
+            return create(max_completion_tokens=limit, **request)
+        except Exception as e:  # noqa: BLE001 - re-raised unless it names the parameter
+            if not _rejects_parameter(e, "max_completion_tokens"):
+                raise
+        return create(max_tokens=limit, **request)
+
     def generate(
         self,
         prompt: str,
@@ -163,10 +182,8 @@ class OpenAIAdapter(ProviderAdapter):
 
         target_model = model or self.model
         start = self._clock()
-        response = self.client.chat.completions.create(
-            model=target_model,
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=max_output_tokens,
+        response = self._create_completion(
+            self.client.chat.completions.create, target_model, prompt, max_output_tokens
         )
         latency_ms = (self._clock() - start) * 1000.0
 

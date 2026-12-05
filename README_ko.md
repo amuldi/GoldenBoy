@@ -744,7 +744,7 @@ Codex에서 쓰려면 `skills/goldenboy/AGENTS.codex.md`를 프로젝트에 `AGE
 
 Golden Boy v1.1.0은 2026-09-14 기준으로 다음을 통해 검증되었습니다:
 
-- **Python 테스트 725개 통과, 라인 커버리지 92%** (v1.2.1, 2026-12-05, `anthropic`/`openai` extras 설치). extras 없이 돌리면 697개 통과·4개 건너뜀·90%
+- **Python 테스트 728개 통과, 라인 커버리지 92%** (v1.2.1, 2026-12-05, `anthropic`/`openai` extras 설치). extras 없이 돌리면 697개 통과·7개 건너뜀·89%
 - v1.1.0 당시: Python 테스트 186개, 95% — v1.0.0의 88개 테스트/93%에서 증가
 - **TypeScript 테스트 21개**(`sdk/typescript`에서 `npm test`, 2026-11-08 기준), 실제 설치된 CLI에 대한 실제(모킹 없는) 통합 테스트 포함
 - Ruff와 mypy 클린(mypy는 1.19.1과 2.3.1 양쪽에서 확인)

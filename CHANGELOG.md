@@ -17,6 +17,8 @@ All notable changes to this project are documented in this file, using the
   line is counted as corrupted.
 - Korean "프리뷰" (preview) was classified as code review.
 - TypeScript SDK: a task beginning with `-` was read as a command-line option.
+- `OpenAIAdapter` sends `max_completion_tokens`, which newer OpenAI models require, and falls back to
+  `max_tokens` only if the parameter itself is rejected.
 
 ### Changed
 - Adapters whose `generate()` lacks `model` work again when their `model` attribute is a registered model;

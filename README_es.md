@@ -720,7 +720,7 @@ stack trace.
 
 Golden Boy v1.1.0 está validado, a fecha de 2026-09-14, contra:
 
-- **v1.2.1 (2026-12-05): 725 pruebas en Python superadas, 92% de cobertura de línea** (con los extras `anthropic`/`openai`; sin ellos, 697 superadas, 4 omitidas, 90%)
+- **v1.2.1 (2026-12-05): 728 pruebas en Python superadas, 92% de cobertura de línea** (con los extras `anthropic`/`openai`; sin ellos, 697 superadas, 7 omitidas, 89%)
 - **186 pruebas en Python**, 95% de cobertura de línea (`pytest --cov`) — frente a 88 pruebas / 93% en v1.0.0
 - **14 pruebas en TypeScript** (`npm test` en `sdk/typescript`), incluyendo pruebas de integración reales (no simuladas) contra la CLI realmente instalada
 - Ruff y mypy limpios (mypy verificado tanto bajo 1.19.1 como 2.3.1)

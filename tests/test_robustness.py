@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -163,3 +164,44 @@ def test_wrong_typed_files_never_print_a_traceback(tmp_path, name, content, args
         text=True, env={**os.environ, "PYTHONPATH": ROOT},
     )
     assert "Traceback" not in done.stderr, done.stderr
+
+
+class _Completions:
+    def __init__(self, error=None):
+        self.error, self.calls = error, []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error and "max_completion_tokens" in kwargs:
+            raise self.error
+        choice = SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok"))
+        return SimpleNamespace(choices=[choice], usage=None)
+
+
+def _openai(completions):
+    pytest.importorskip("openai")
+    from goldenboy.adapters.openai_adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter(api_key="test-key")
+    adapter.client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    return adapter
+
+
+def test_openai_adapter_sends_max_completion_tokens():
+    completions = _Completions()
+    _openai(completions).generate("hi", max_output_tokens=10)
+    assert completions.calls[0]["max_completion_tokens"] == 10
+    assert "max_tokens" not in completions.calls[0]
+
+
+def test_openai_adapter_falls_back_when_the_parameter_is_unknown():
+    completions = _Completions(TypeError("unexpected keyword argument 'max_completion_tokens'"))
+    assert _openai(completions).generate("hi", max_output_tokens=10).text == "ok"
+    assert completions.calls[-1]["max_tokens"] == 10
+
+
+def test_openai_adapter_does_not_retry_other_errors():
+    completions = _Completions(RuntimeError("rate limit exceeded"))
+    with pytest.raises(RuntimeError):
+        _openai(completions).generate("hi", max_output_tokens=10)
+    assert len(completions.calls) == 1
