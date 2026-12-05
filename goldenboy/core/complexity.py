@@ -51,6 +51,18 @@ _SIGNAL_KEYWORDS: List[Tuple[str, List[str], float]] = [
      0.10),
 ]
 
+# Korean counterparts of the signals above, matched as substrings (particles
+# attach directly to the word). Same names, so each signal counts once.
+_KOREAN_SIGNAL_KEYWORDS = {
+    "architecture_keyword": ["아키텍처", "재설계", "전면 개편", "시스템 설계", "마이크로서비스"],
+    "migration_keyword": ["마이그레이션", "이전해", "다시 작성", "데이터 모델"],
+    "cross_module_keyword": ["전체", "전반", "모든 모듈", "여러 모듈", "여러 파일", "여러 서비스"],
+    "api_change_keyword": ["엔드포인트", "인터페이스 변경", "스키마 변경"],
+    "dependency_change_keyword": ["의존성", "업그레이드"],
+    "test_requirement_keyword": ["테스트", "커버리지"],
+    "refactor_keyword": ["리팩토링", "리팩터링", "구조 개선"],
+}
+
 # Scope phrasings with a variable middle ("across the 12 services", "across
 # auth and billing modules") that the fixed phrase list above can't enumerate.
 _CROSS_MODULE_PATTERN = re.compile(
@@ -65,7 +77,7 @@ _CROSS_MODULE_PATTERN = re.compile(
 _MULTI_STEP_CLAUSE_THRESHOLD = 3
 _MULTI_STEP_WEIGHT = 0.15
 
-_CLAUSE_SPLIT = re.compile(r"\band\b|,|;", re.IGNORECASE)
+_CLAUSE_SPLIT = re.compile(r"\band\b|그리고|하고 |,|;", re.IGNORECASE)
 
 # A real task description is realistically a few sentences to a few
 # paragraphs -- at most a few thousand characters. Scoring beyond this
@@ -100,6 +112,7 @@ def estimate_task_complexity(task_text: str) -> TaskComplexity:
 
     for name, phrases, weight in _SIGNAL_KEYWORDS:
         matched = any(re.search(r"\b" + re.escape(phrase) + r"\b", lowered) for phrase in phrases)
+        matched = matched or any(p in lowered for p in _KOREAN_SIGNAL_KEYWORDS[name])
         if name == "cross_module_keyword" and not matched:
             matched = bool(_CROSS_MODULE_PATTERN.search(lowered))
         if matched:

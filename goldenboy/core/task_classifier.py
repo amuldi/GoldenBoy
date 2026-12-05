@@ -89,6 +89,55 @@ _KEYWORDS: Dict[TaskType, List[Tuple[str, int]]] = {
     ],
 }
 
+# Korean vocabulary, kept apart because matching differs: Korean attaches
+# particles and verb endings directly to the stem ("버그를", "수정해줘"), so
+# these match as substrings rather than on word boundaries.
+_KOREAN_KEYWORDS: Dict[TaskType, List[Tuple[str, int]]] = {
+    TaskType.BUG_FIX: [
+        ("버그", 3), ("오타", 4), ("크래시", 2), ("오류", 2), ("에러", 2), ("고장", 2),
+        ("안 돼", 2), ("안돼", 2), ("깨져", 2), ("깨지", 2), ("잘못", 2), ("고쳐", 2), ("수정", 1),
+    ],
+    TaskType.REFACTOR: [
+        ("리팩토링", 3), ("리팩터링", 3), ("구조 개선", 3), ("코드 정리", 3), ("중복", 2),
+        ("단순화", 2), ("정리", 1),
+    ],
+    TaskType.TESTING: [
+        ("단위 테스트", 3), ("유닛 테스트", 3), ("통합 테스트", 3), ("테스트 코드", 3),
+        ("테스트 커버리지", 3), ("커버리지", 2), ("테스트", 2),
+    ],
+    TaskType.DEBUGGING: [
+        ("디버깅", 3), ("디버그", 3), ("원인", 3), ("왜 ", 2), ("추적", 2), ("재현", 2),
+        ("간헐적", 2), ("분석", 1),
+    ],
+    TaskType.DOCUMENTATION: [
+        ("문서", 3), ("리드미", 3), ("주석", 3), ("가이드", 2), ("설명서", 3), ("튜토리얼", 2),
+    ],
+    TaskType.RESEARCH: [
+        ("조사", 3), ("리서치", 3), ("타당성", 3), ("검토해", 1), ("비교", 2), ("알아봐", 2),
+        ("수 있는지", 2),
+    ],
+    TaskType.DEPENDENCY_CHANGE: [
+        ("의존성", 3), ("라이브러리 업데이트", 3), ("패키지 버전", 3), ("패키지 업데이트", 3),
+        ("버전 업그레이드", 2), ("버전 올려", 2),
+    ],
+    TaskType.ARCHITECTURE_CHANGE: [
+        ("아키텍처", 3), ("재설계", 3), ("전면 개편", 3), ("마이그레이션", 3), ("새 서비스", 2),
+        ("별도 서비스", 2), ("다시 작성", 2),
+    ],
+    TaskType.CODE_REVIEW: [
+        ("코드 리뷰", 4), ("리뷰", 3), ("풀 리퀘스트", 2),
+    ],
+    TaskType.PERFORMANCE_OPTIMIZATION: [
+        ("최적화", 3), ("성능", 3), ("속도", 2), ("느린", 2), ("느려", 2), ("병목", 3), ("지연", 2),
+    ],
+    TaskType.RELEASE: [
+        ("릴리스", 3), ("릴리즈", 3), ("배포", 3), ("출시", 3),
+    ],
+    TaskType.IMPLEMENTATION: [
+        ("구현", 3), ("기능 추가", 3), ("지원 추가", 3), ("새 기능", 3), ("만들어", 2), ("개발해", 2),
+    ],
+}
+
 # Compiled once at import time: (task type, compiled pattern, weight). The
 # trailing `s?` before the boundary is a deliberately simple plural
 # tolerance (test/tests, bug/bugs, crash/crashes-via-"crash"+s stays
@@ -99,13 +148,17 @@ _COMPILED: List[Tuple[TaskType, "re.Pattern[str]", int]] = [
     (task_type, re.compile(r"\b" + re.escape(phrase) + r"s?\b", re.IGNORECASE), weight)
     for task_type, phrases in _KEYWORDS.items()
     for phrase, weight in phrases
+] + [
+    (task_type, re.compile(re.escape(phrase)), weight)
+    for task_type, phrases in _KOREAN_KEYWORDS.items()
+    for phrase, weight in phrases
 ]
 
 
 # Added to a phrase's score when it is the very first thing in the prompt
 # (after optional filler like "please"). Fixed, documented, not tuned.
 _LEADING_PHRASE_BONUS = 3
-_LEADING_FILLER = re.compile(r"^(?:please|pls|can you|could you|let's|lets)\s+", re.IGNORECASE)
+_LEADING_FILLER = re.compile(r"^(?:please|pls|can you|could you|let's|lets|혹시|부탁인데)\s+", re.IGNORECASE)
 
 # A secondary type must score at least this fraction of the top type's
 # score to be reported -- otherwise a single incidental low-weight keyword

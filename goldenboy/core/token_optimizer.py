@@ -14,6 +14,7 @@ from enum import Enum
 from typing import List
 
 from goldenboy.adapters.base import GenerationResult
+from goldenboy.core.estimator import estimate_tokens_without_tokenizer
 from goldenboy.core.model_registry import ModelSpec
 
 try:
@@ -28,11 +29,10 @@ _ENCODING = tiktoken.get_encoding("cl100k_base") if HAS_TIKTOKEN else None
 def count_tokens(text: str) -> int:
     """Same tiktoken-optional / word-count-fallback pattern as
     `goldenboy.core.estimator.Estimator._count_tokens`: a real `cl100k_base`
-    tokenizer when `tiktoken` is installed, else ~4 characters/token (the
-    standard rough English-text estimate, not a word-count heuristic)."""
+    tokenizer when `tiktoken` is installed, else the same character-based estimate."""
     if HAS_TIKTOKEN and _ENCODING is not None:
         return len(_ENCODING.encode(text))
-    return max(1, len(text) // 4) if text else 0
+    return estimate_tokens_without_tokenizer(text)
 
 
 @dataclass(frozen=True)

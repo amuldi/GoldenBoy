@@ -1,0 +1,24 @@
+{"task": "Users see an incorrect total after applying a coupon, please fix", "expected": "bug_fix"}
+{"task": "Simplify the config loading code", "expected": "refactor"}
+{"task": "Write a regression test for the date parser", "expected": "testing"}
+{"task": "Diagnose the intermittent timeout in the scheduler", "expected": "debugging"}
+{"task": "Add docstrings to the estimator", "expected": "documentation"}
+{"task": "Explore feasibility of moving to SQLite", "expected": "research"}
+{"task": "Bump version of the requests dependency", "expected": "dependency_change"}
+{"task": "Rewrite the ingestion layer as a new service", "expected": "architecture_change"}
+{"task": "Address review comments on the auth PR", "expected": "code_review"}
+{"task": "Reduce latency of the search endpoint", "expected": "performance_optimization"}
+{"task": "Publish the package and tag release", "expected": "release"}
+{"task": "Add support for dark mode", "expected": "implementation"}
+{"task": "장바구니 수량이 잘못 계산되는 문제 해결해줘", "expected": "bug_fix"}
+{"task": "설정 로딩 코드 구조 개선해줘", "expected": "refactor"}
+{"task": "날짜 파서에 대한 테스트 코드 짜줘", "expected": "testing"}
+{"task": "스케줄러 타임아웃이 왜 발생하는지 추적해줘", "expected": "debugging"}
+{"task": "추정기에 주석 달아줘", "expected": "documentation"}
+{"task": "SQLite로 옮길 수 있는지 검토해줘", "expected": "research"}
+{"task": "requests 라이브러리 업데이트해줘", "expected": "dependency_change"}
+{"task": "수집 계층을 별도 서비스로 전면 개편해줘", "expected": "architecture_change"}
+{"task": "올라온 풀 리퀘스트 검토 부탁해", "expected": "code_review"}
+{"task": "검색 API 응답 속도 개선해줘", "expected": "performance_optimization"}
+{"task": "패키지 배포해줘", "expected": "release"}
+{"task": "다크 모드 지원 추가해줘", "expected": "implementation"}

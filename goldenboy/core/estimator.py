@@ -87,6 +87,19 @@ _OUTPUT_MULTIPLIER_MAX = 5.0
 # labeled approximation, not a measured per-task figure.
 _VERIFICATION_FRACTION = 0.15
 
+# Work implied by the task's scope, beyond what its wording or matching file
+# names show: scaled by `TaskComplexity.score`, so a task with no scope
+# signals adds nothing. Without it a system-wide migration and a typo fix
+# both landed on the 5% floor. A fixed, uncalibrated constant -- replace it
+# once `goldenboy report` telemetry supports fitting a real one.
+_SCOPE_TOKENS_AT_FULL_COMPLEXITY = 40_000
+
+_WIDE_CHARACTER = re.compile("[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af]")
+
+# Handled by the `mentions_tests` association instead: as path keywords they
+# matched every file under tests/, inflating one estimate by tens of percent.
+_TEST_WORDS = {"test", "tests", "testing"}
+
 
 def _extract_keywords(task_text: str) -> List[str]:
     """Lowercased, deduplicated, order-preserving content words from
@@ -121,6 +134,15 @@ def _score_file_relevance(
     return score
 
 
+def estimate_tokens_without_tokenizer(text: str) -> int:
+    """~4 characters/token for most text, but about 1 per Hangul, kana or CJK
+    character, which the flat ratio would undercount roughly fourfold."""
+    if not text:
+        return 0
+    wide = len(_WIDE_CHARACTER.findall(text))
+    return max(1, wide + (len(text) - wide) // 4)
+
+
 @dataclass
 class TaskEstimate:
     estimated_percentage: float
@@ -136,6 +158,7 @@ class TaskEstimate:
     estimated_output_tokens: int = 0
     verification_tokens: int = 0
     complexity_score: float = 0.0
+    scope_tokens: int = 0
     complexity_signals: List[str] = field(default_factory=list)
 
 class Estimator:
@@ -170,7 +193,7 @@ class Estimator:
         # length/complexity, which defeats the point of estimating from the
         # task text at all. Confidence is still reported lower than the
         # tiktoken path (see estimate_task) to reflect that this is coarser.
-        return max(1, len(text) // 4) if text else 0
+        return estimate_tokens_without_tokenizer(text)
 
     def _iter_source_files(self, directory: str):
         """Yield source file paths under `directory`, pruning known non-source
@@ -225,7 +248,7 @@ class Estimator:
         its reported confidence when this returns zero, rather than
         silently guessing.
         """
-        keywords = _extract_keywords(task_text)
+        keywords = [k for k in _extract_keywords(task_text) if k not in _TEST_WORDS]
         if not keywords:
             return 0, 0
 
@@ -263,7 +286,7 @@ class Estimator:
         """Estimate the overall task cost from four independent,
         individually-inspectable terms:
 
-            total = relevant_context + prompt + expected_output + verification
+            total = relevant_context + prompt + expected_output + verification + scope
 
         `relevant_context` is *not* the whole repository (see
         `_estimate_relevant_context`) -- that decoupling is the fix for the
@@ -296,8 +319,10 @@ class Estimator:
             (prompt_tokens + estimated_output_tokens) * _VERIFICATION_FRACTION
         )
 
+        scope_tokens = round(complexity.score * _SCOPE_TOKENS_AT_FULL_COMPLEXITY)
+
         total_estimated_tokens = (
-            relevant_tokens + prompt_tokens + estimated_output_tokens + verification_tokens
+            relevant_tokens + prompt_tokens + estimated_output_tokens + verification_tokens + scope_tokens
         )
 
         estimated_percentage = (total_estimated_tokens / self.max_budget_tokens) * 100.0
@@ -321,6 +346,7 @@ class Estimator:
             prompt_tokens=prompt_tokens,
             estimated_output_tokens=estimated_output_tokens,
             verification_tokens=verification_tokens,
+            scope_tokens=scope_tokens,
             complexity_score=complexity.score,
             complexity_signals=complexity.signals,
         )
