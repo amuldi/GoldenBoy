@@ -3,7 +3,15 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/hooks/goldenboy_hook.py" }
+          { "type": "command", "command": "python3 \"/ABSOLUTE/PATH/TO/hooks/goldenboy_hook.py\"" }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep",
+        "hooks": [
+          { "type": "command", "command": "python3 \"/ABSOLUTE/PATH/TO/hooks/goldenboy_pretool_hook.py\"" }
         ]
       }
     ]
